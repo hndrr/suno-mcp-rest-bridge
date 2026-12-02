@@ -1,6 +1,6 @@
 {
   "endpoint": "https://api.suno.com/mcp",
-  "retrieved_at": "2026-11-24T00:01:02.964Z",
+  "retrieved_at": "2026-12-02T12:00:57.728Z",
   "tools": [
     {
       "name": "account-me",
@@ -1774,6 +1774,9 @@
               "9:16",
               "16:9"
             ],
+            "type": "string"
+          },
+          "continues_asset_id": {
             "type": "string"
           },
           "dry_run": {
