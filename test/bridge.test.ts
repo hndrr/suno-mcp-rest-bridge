@@ -116,7 +116,7 @@ describe("authentication and generated samples", () => {
 
   it("creates songs without injecting the removed clip_count argument", async () => {
     const { post, calls } = harness();
-    const res = await post("/api/songs", { description: "bright pop", duration: 30 });
+    const res = await post("/api/songs", { description: "bright pop", duration: 30, idempotency_key: "song-1" });
     assert.equal(res.status, 202);
     assert.equal(calls.at(-1)?.name, "audio-create");
     assert.ok(!Object.hasOwn(calls.at(-1)!.args, "clip_count"));
@@ -125,7 +125,7 @@ describe("authentication and generated samples", () => {
 
   it("defaults samples to 15 seconds and strict duration without choosing a clip count", async () => {
     const { post, calls } = harness();
-    assert.equal((await post("/api/samples", { instrumental: true })).status, 202);
+    assert.equal((await post("/api/samples", { instrumental: true, idempotency_key: "sample-1" })).status, 202);
     assert.deepEqual({
       duration: calls.at(-1)?.args.duration,
       strict: calls.at(-1)?.args.duration_strict,
@@ -136,9 +136,9 @@ describe("authentication and generated samples", () => {
 
   it("validates duration and prompt modes before calling Suno", async () => {
     const { post, calls } = harness();
-    assert.equal((await post("/api/samples", { description: "a", duration: 10 })).status, 400);
-    assert.equal((await post("/api/songs", { description: "a", style: "jazz" })).status, 400);
-    assert.equal((await post("/api/songs", { description: "a", controls: { audio_influence: .6 } })).status, 400);
+    assert.equal((await post("/api/samples", { description: "a", duration: 10, idempotency_key: "bad-1" })).status, 400);
+    assert.equal((await post("/api/songs", { description: "a", style: "jazz", idempotency_key: "bad-2" })).status, 400);
+    assert.equal((await post("/api/songs", { description: "a", controls: { audio_influence: .6 }, idempotency_key: "bad-3" })).status, 400);
     assert.equal(calls.length, 0);
   });
 
@@ -176,7 +176,7 @@ describe("authentication and generated samples", () => {
     const result = { id: "first", clip_ids: ["first", "second"], status: "submitted" };
     for (const path of ["/api/songs", "/api/samples"]) {
       const { post } = harness({ toolResults: { "audio-create": result } });
-      const response = await post(path, { instrumental: true });
+      const response = await post(path, { instrumental: true, idempotency_key: "multi-1" });
       assert.equal(response.status, 202);
       assert.deepEqual(await response.json(), result);
     }
@@ -185,11 +185,11 @@ describe("authentication and generated samples", () => {
 
 describe("Max Mode", () => {
   const requests: Array<[string, Record<string, unknown>, string]> = [
-    ["/api/songs", { description: "bright pop" }, "audio-create"],
-    ["/api/samples", { instrumental: true }, "audio-create"],
-    ["/api/songs/source/cover", {}, "audio-covers-create"],
-    ["/api/songs/source/extend", { continue_at: 1 }, "audio-extensions-create"],
-    ["/api/songs/source/mashup", { additional_audio_id: "second" }, "audio-mashups-create"]
+    ["/api/songs", { description: "bright pop", idempotency_key: "max-1" }, "audio-create"],
+    ["/api/samples", { instrumental: true, idempotency_key: "max-2" }, "audio-create"],
+    ["/api/songs/source/cover", { idempotency_key: "max-3" }, "audio-covers-create"],
+    ["/api/songs/source/extend", { continue_at: 1, idempotency_key: "max-4" }, "audio-extensions-create"],
+    ["/api/songs/source/mashup", { additional_audio_id: "second", idempotency_key: "max-5" }, "audio-mashups-create"]
   ];
 
   it("forwards explicit true and false to each supported Suno tool", async () => {
@@ -238,31 +238,31 @@ describe("reference-based generation", () => {
   it("covers a finished clip with duration and influence", async () => {
     const { post, calls } = harness();
     const res = await post("/api/songs/source-id/cover", {
-      duration: 30, style: "bright hi-fi pop", controls: { audio_influence: 0.7 }
+      duration: 30, style: "bright hi-fi pop", controls: { audio_influence: 0.7 }, idempotency_key: "cover-1"
     });
     assert.equal(res.status, 202);
     assert.deepEqual(calls.at(-1), {
       name: "audio-covers-create",
-      args: { id: "source-id", duration: 30, style: "bright hi-fi pop", controls: { audio_influence: 0.7 } }
+      args: { id: "source-id", duration: 30, style: "bright hi-fi pop", controls: { audio_influence: 0.7 }, idempotency_key: "cover-1" }
     });
   });
 
   it("mashes exactly two source clips", async () => {
     const { post, calls } = harness();
-    assert.equal((await post("/api/songs/source1/mashup", { additional_audio_id: "source2" })).status, 202);
+    assert.equal((await post("/api/songs/source1/mashup", { additional_audio_id: "source2", idempotency_key: "mashup-1" })).status, 202);
     assert.equal(calls.at(-1)?.name, "audio-mashups-create");
     assert.equal(calls.at(-1)?.args.additional_audio_id, "source2");
-    assert.equal((await post("/api/songs/source1/mashup", {})).status, 400);
+    assert.equal((await post("/api/songs/source1/mashup", { idempotency_key: "mashup-bad" })).status, 400);
   });
 
   it("extends from a specific time, then joins the chain", async () => {
     const { post, calls } = harness();
-    assert.equal((await post("/api/songs/source1/extend", { continue_at: 12.5, duration: 30 })).status, 202);
+    assert.equal((await post("/api/songs/source1/extend", { continue_at: 12.5, duration: 30, idempotency_key: "ext-1" })).status, 202);
     assert.equal(calls.at(-1)?.name, "audio-extensions-create");
     assert.equal(calls.at(-1)?.args.continue_at, 12.5);
-    assert.equal((await post("/api/songs/extension1/full-song", {})).status, 202);
-    assert.deepEqual(calls.at(-1), { name: "audio-full-song", args: { id: "extension1" } });
-    assert.equal((await post("/api/songs/source1/extend", { continue_at: 0.3 })).status, 400);
+    assert.equal((await post("/api/songs/extension1/full-song", { idempotency_key: "full-1" })).status, 202);
+    assert.deepEqual(calls.at(-1), { name: "audio-full-song", args: { id: "extension1", idempotency_key: "full-1" } });
+    assert.equal((await post("/api/songs/source1/extend", { continue_at: 0.3, idempotency_key: "ext-bad" })).status, 400);
   });
 
   it("reads original library or search and waits for a clip", async () => {
@@ -281,11 +281,11 @@ describe("reference-based generation", () => {
 
 describe("additional generation controls", () => {
   const requests: Array<[string, Record<string, unknown>]> = [
-    ["/api/songs", { lyrics: "hello", style: "pop" }],
-    ["/api/samples", { instrumental: true }],
-    ["/api/songs/source/cover", {}],
-    ["/api/songs/source/extend", { continue_at: 1 }],
-    ["/api/songs/source/mashup", { additional_audio_id: "second" }]
+    ["/api/songs", { lyrics: "hello", style: "pop", idempotency_key: "ctrl-1" }],
+    ["/api/samples", { instrumental: true, idempotency_key: "ctrl-2" }],
+    ["/api/songs/source/cover", { idempotency_key: "ctrl-3" }],
+    ["/api/songs/source/extend", { continue_at: 1, idempotency_key: "ctrl-4" }],
+    ["/api/songs/source/mashup", { additional_audio_id: "second", idempotency_key: "ctrl-5" }]
   ];
 
   it("accepts Variety's integer endpoints on every supported route", async () => {
@@ -315,7 +315,7 @@ describe("additional generation controls", () => {
       const { post, calls } = harness();
       const ids = Array.from({ length: 10 }, (_, i) => `source-${i}`);
       assert.equal((await post(path, {
-        description: "Remaster these songs", reference_audio_ids: ids.map((id) => ` ${id} `)
+        description: "Remaster these songs", reference_audio_ids: ids.map((id) => ` ${id} `), idempotency_key: "ref-10"
       })).status, 202);
       assert.deepEqual(calls.at(-1)?.args.reference_audio_ids, ids);
     }
@@ -345,15 +345,15 @@ describe("additional generation controls", () => {
       assert.equal((await post("/api/songs", { description: "Remix it", reference_audio_ids })).status, 400);
     }
     assert.equal(calls.length, 0);
-    assert.equal((await post("/api/songs", { description: "Create a song", reference_audio_ids: [] })).status, 202);
+    assert.equal((await post("/api/songs", { description: "Create a song", reference_audio_ids: [], idempotency_key: "ref-0" })).status, 202);
   });
 
   it("forwards cover titles and validates their length", async () => {
     const { post, calls } = harness();
     const title = "a".repeat(256);
-    assert.equal((await post("/api/songs/source/cover", { title })).status, 202);
-    assert.deepEqual(calls, [{ name: "audio-covers-create", args: { id: "source", title } }]);
-    assert.equal((await post("/api/songs/source/cover", { title: "a".repeat(257) })).status, 400);
+    assert.equal((await post("/api/songs/source/cover", { title, idempotency_key: "title-1" })).status, 202);
+    assert.deepEqual(calls, [{ name: "audio-covers-create", args: { id: "source", title, idempotency_key: "title-1" } }]);
+    assert.equal((await post("/api/songs/source/cover", { title: "a".repeat(257), idempotency_key: "title-2" })).status, 400);
     assert.equal(calls.length, 1);
   });
 });
@@ -364,7 +364,7 @@ describe("questions about audio and song feedback", () => {
     const answer = { id: "listen-1", status: "complete", answer: 'The tempo is 120 BPM.\n```json\n{"bpm":120}\n```' };
     const { post, get, calls } = harness({
       toolResults: { "audio-listen": pending, "audio-listen-wait": answer },
-      options: { minCreditsRemaining: 999, requireIdempotencyKey: true }
+      options: { minCreditsRemaining: 999 }
     });
     const created = await post("/api/songs/clip-1/listen", { question: "What is the tempo?" });
     assert.equal(created.status, 202);
@@ -434,10 +434,10 @@ describe("sound effects and loops", () => {
 
   it("leaves optional generation settings to Suno and accepts tempo bounds", async () => {
     const { post, calls } = harness();
-    assert.equal((await post("/api/sounds", { description: "Rain on a tin roof" })).status, 202);
-    assert.deepEqual(calls, [{ name: "sounds-create", args: { description: "Rain on a tin roof" } }]);
+    assert.equal((await post("/api/sounds", { description: "Rain on a tin roof", idempotency_key: "rain-1" })).status, 202);
+    assert.deepEqual(calls, [{ name: "sounds-create", args: { description: "Rain on a tin roof", idempotency_key: "rain-1" } }]);
     for (const tempo of [1, 300]) {
-      assert.equal((await post("/api/sounds", { description: "Drums", tempo, loop: false, key: "C#" })).status, 202);
+      assert.equal((await post("/api/sounds", { description: "Drums", tempo, loop: false, key: "C#", idempotency_key: `drums-${tempo}` })).status, 202);
       assert.equal(calls.at(-1)?.args.tempo, tempo);
     }
   });
@@ -458,12 +458,12 @@ describe("sound effects and loops", () => {
 
   it("applies credit and idempotency guards to sound creation", async () => {
     const low = harness({ toolResults: { "account-usage": usage }, options: { minCreditsRemaining: 101 } });
-    assert.equal((await low.post("/api/sounds", { description: "Rain" })).status, 402);
+    assert.equal((await low.post("/api/sounds", { description: "Rain", idempotency_key: "rain-low" })).status, 402);
     assert.deepEqual(low.calls.map(({ name }) => name), ["account-usage"]);
     const unread = harness({ toolResults: { "account-usage": {} }, options: { minCreditsRemaining: 1 } });
-    assert.equal((await unread.post("/api/sounds", { description: "Rain" })).status, 502);
+    assert.equal((await unread.post("/api/sounds", { description: "Rain", idempotency_key: "rain-unread" })).status, 502);
     assert.equal(unread.calls.some(({ name }) => name === "sounds-create"), false);
-    const required = harness({ options: { requireIdempotencyKey: true } });
+    const required = harness();
     assert.equal((await required.post("/api/sounds", { description: "Rain" })).status, 400);
     assert.equal(required.calls.length, 0);
     assert.equal((await required.post("/api/sounds", { description: "Rain", idempotency_key: "rain-1" })).status, 202);
@@ -474,7 +474,7 @@ describe("sound effects and loops", () => {
     const { post, calls } = harness({ toolResults: {
       "sounds-create": { clip_ids: ["sound-1", "sound-2"] }, "audio-wait": { clips }
     } });
-    const response = await post("/api/sounds?wait=complete", { description: "Rain" });
+    const response = await post("/api/sounds?wait=complete", { description: "Rain", idempotency_key: "rain-wait" });
     assert.equal(response.status, 200);
     assert.deepEqual((await response.json() as { clips: unknown }).clips, clips);
     assert.deepEqual(calls.map(({ name }) => name), ["sounds-create", "audio-wait"]);
@@ -501,15 +501,16 @@ describe("sound effects and loops", () => {
 describe("songs from MIDI scores", () => {
   it("accepts a score alone and forwards its normalized ID without choosing a model", async () => {
     const { post, calls } = harness();
-    assert.equal((await post("/api/songs", { midi_upload_id: " score-1 " })).status, 202);
-    assert.deepEqual(calls, [{ name: "audio-create", args: { midi_upload_id: "score-1" } }]);
+    assert.equal((await post("/api/songs", { midi_upload_id: " score-1 ", idempotency_key: "midi-1" })).status, 202);
+    assert.deepEqual(calls, [{ name: "audio-create", args: { midi_upload_id: "score-1", idempotency_key: "midi-1" } }]);
   });
 
   it("supports MIDI on samples alongside nine audio references and an explicit model", async () => {
     const { post, calls } = harness({ toolResults: { "account-usage": usage } });
     const body = {
       midi_upload_id: "score-1", description: "Play my melody as synthwave", model: "v6-wild",
-      reference_audio_ids: Array.from({ length: 9 }, (_, i) => `source-${i}`)
+      reference_audio_ids: Array.from({ length: 9 }, (_, i) => `source-${i}`),
+      idempotency_key: "midi-2"
     };
     assert.equal((await post("/api/samples", body)).status, 202);
     assert.deepEqual(calls, [
@@ -543,18 +544,18 @@ describe("songs from MIDI scores", () => {
   });
 
   it("keeps generation guards and waiting on MIDI requests", async () => {
-    const required = harness({ options: { requireIdempotencyKey: true } });
+    const required = harness();
     assert.equal((await required.post("/api/songs", { midi_upload_id: "score" })).status, 400);
     assert.equal(required.calls.length, 0);
     const low = harness({ toolResults: { "account-usage": usage }, options: { minCreditsRemaining: 101 } });
-    assert.equal((await low.post("/api/songs", { midi_upload_id: "score" })).status, 402);
+    assert.equal((await low.post("/api/songs", { midi_upload_id: "score", idempotency_key: "midi-low" })).status, 402);
     assert.equal(low.calls.some(({ name }) => name === "audio-create"), false);
 
     const { post, calls } = harness({ toolResults: {
       "audio-create": { clip_ids: ["a", "b"] },
       "audio-wait": { clips: [{ id: "a", status: "complete" }, { id: "b", status: "complete" }] }
     } });
-    assert.equal((await post("/api/songs?wait=complete", { midi_upload_id: "score" })).status, 200);
+    assert.equal((await post("/api/songs?wait=complete", { midi_upload_id: "score", idempotency_key: "midi-wait" })).status, 200);
     assert.deepEqual(calls.map(({ name }) => name), ["audio-create", "audio-wait"]);
     assert.deepEqual(calls[1].args, { ids: ["a", "b"], until: "complete" });
   });
@@ -562,7 +563,7 @@ describe("songs from MIDI scores", () => {
   it("lets Suno decide MIDI compatibility for models available to the account", async () => {
     const account = { ...usage, allowed_models: [...usage.allowed_models, "future-midi-model"] };
     const { post, calls } = harness({ toolResults: { "account-usage": account } });
-    const body = { midi_upload_id: "score", model: "future-midi-model" };
+    const body = { midi_upload_id: "score", model: "future-midi-model", idempotency_key: "midi-model" };
     assert.equal((await post("/api/songs", body)).status, 202);
     assert.deepEqual(calls, [{ name: "account-usage", args: {} }, { name: "audio-create", args: body }]);
     calls.length = 0;
@@ -632,17 +633,17 @@ describe("stem separation and MIDI transcription", () => {
       { name: "audio-stems-create", args: { id: "song", mode: "twelve", idempotency_key: "stems-1" } },
       { name: "audio-stems-retrieve", args: { id: "song", group_id: "group-1" } }
     ]);
-    assert.equal((await post("/api/songs/song/stems", { mode: "two" })).status, 202);
+    assert.equal((await post("/api/songs/song/stems", { mode: "two", idempotency_key: "stems-2" })).status, 202);
   });
 
   it("checks stem credits and required idempotency keys before starting a split", async () => {
     const low = harness({ toolResults: { "account-usage": usage }, options: { minCreditsRemaining: 101 } });
-    assert.equal((await low.post("/api/songs/song/stems", { mode: "two" })).status, 402);
+    assert.equal((await low.post("/api/songs/song/stems", { mode: "two", idempotency_key: "split-low" })).status, 402);
     assert.deepEqual(low.calls, [{ name: "account-usage", args: {} }]);
     const unread = harness({ toolResults: { "account-usage": {} }, options: { minCreditsRemaining: 1 } });
-    assert.equal((await unread.post("/api/songs/song/stems", { mode: "two" })).status, 502);
+    assert.equal((await unread.post("/api/songs/song/stems", { mode: "two", idempotency_key: "split-unread" })).status, 502);
     assert.equal(unread.calls.some(({ name }) => name === "audio-stems-create"), false);
-    const required = harness({ options: { requireIdempotencyKey: true } });
+    const required = harness();
     assert.equal((await required.post("/api/songs/song/stems", { mode: "two" })).status, 400);
     assert.equal(required.calls.length, 0);
     assert.equal((await required.post("/api/songs/song/stems", { mode: "two", idempotency_key: "split-1" })).status, 202);
@@ -655,8 +656,7 @@ describe("stem separation and MIDI transcription", () => {
     };
     let round = 0;
     const { send, calls } = harness({
-      toolResults: { "audio-midi": () => ++round === 1 ? { status: "processing" } : result },
-      options: { requireIdempotencyKey: true }
+      toolResults: { "audio-midi": () => ++round === 1 ? { status: "processing" } : result }
     });
     const first = await send("POST", "/api/songs/%20song%20/midi");
     assert.equal(first.status, 200);
@@ -694,8 +694,8 @@ describe("stem separation and MIDI transcription", () => {
   it("returns new upstream error statuses and never retries paid calls", async () => {
     for (const [path, tool, body, code, status] of [
       ["/api/songs/song/midi", "audio-midi", {}, "not_ready", 422],
-      ["/api/songs/song/stems", "audio-stems-create", { mode: "two" }, "idempotency_in_progress", 409],
-      ["/api/songs/song/stems", "audio-stems-create", { mode: "two" }, "idempotency_key_reused", 409]
+      ["/api/songs/song/stems", "audio-stems-create", { mode: "two", idempotency_key: "stem-in-progress" }, "idempotency_in_progress", 409],
+      ["/api/songs/song/stems", "audio-stems-create", { mode: "two", idempotency_key: "stem-reused" }, "idempotency_key_reused", 409]
     ] as const) {
       const details = { error: "Try again later", code };
       const { post, calls } = harness({ toolResults: { [tool]: () => { throw new SunoToolError(details); } } });
@@ -759,6 +759,7 @@ describe("new schema routes require authentication", () => {
   it("rejects unauthorized requests before contacting Suno", async () => {
     const { app, calls, url } = harness();
     for (const [method, path] of [
+      ["GET", "/api/albums"], ["GET", "/api/albums/album/songs"],
       ["PATCH", "/api/songs/song/settings"], ["POST", "/api/songs/song/midi"],
       ["POST", "/api/songs/song/stems"], ["GET", "/api/songs/song/stems/group"],
       ["POST", "/api/midi/uploads/sessions"], ["POST", "/api/midi/uploads/score/complete"]
@@ -1014,9 +1015,11 @@ describe("account, library and voice tools", () => {
       ["PATCH", "/api/songs/a", { title: "New" }, "audio-edit", { id: "a", title: "New" }, 200],
       ["POST", "/api/songs/a/like", undefined, "audio-like", { id: "a" }, 200],
       ["DELETE", "/api/songs/a/like", undefined, "audio-unlike", { id: "a" }, 200],
-      ["POST", "/api/speech", { script: "Hello" }, "speech-create", { script: "Hello" }, 202],
+      ["POST", "/api/speech", { script: "Hello", idempotency_key: "speech-1" }, "speech-create", { script: "Hello", idempotency_key: "speech-1" }, 202],
       ["GET", "/api/voices?collection=loved&limit=100&query=warm", undefined, "voices-list", { collection: "loved", limit: 100, query: "warm" }, 200],
       ["POST", "/api/voices/start", undefined, "voices-start", {}, 200],
+      ["GET", "/api/albums?limit=5&query=debut&cursor=next", undefined, "albums-list", { limit: 5, query: "debut", cursor: "next" }, 200],
+      ["GET", "/api/albums/alb-1/songs?limit=5&cursor=next", undefined, "albums-list-clips", { id: "alb-1", limit: 5, cursor: "next" }, 200],
       ["GET", "/api/playlists?limit=5&query=mix", undefined, "playlists-list", { limit: 5, query: "mix" }, 200],
       ["POST", "/api/playlists", { name: "Mix", visibility: "public" }, "playlists-create", { name: "Mix", visibility: "public" }, 201],
       ["GET", "/api/playlists/p/songs?limit=5", undefined, "playlists-list-clips", { id: "p", limit: 5 }, 200],
@@ -1055,6 +1058,11 @@ describe("account, library and voice tools", () => {
       ["PATCH", "/api/songs/a", {}],
       ["POST", "/api/songs/a/download", { format: "flac" }],
       ["GET", "/api/voices?limit=101", undefined],
+      ["GET", "/api/albums?limit=51", undefined],
+      ["GET", "/api/albums?limit=0", undefined],
+      ["GET", `/api/albums?query=${"a".repeat(201)}`, undefined],
+      ["GET", "/api/albums/alb-1/songs?limit=51", undefined],
+      ["GET", "/api/albums/%20/songs", undefined],
       ["GET", "/api/playlists?limit=51", undefined],
       ["POST", "/api/playlists", {}],
       ["POST", "/api/playlists/p/songs", { clip_ids: [] }],
@@ -1073,11 +1081,11 @@ describe("account, library and voice tools", () => {
 
 describe("model and credit guards", () => {
   const generationRoutes: Array<[string, Record<string, unknown>]> = [
-    ["/api/songs", { instrumental: true }],
-    ["/api/samples", { instrumental: true }],
-    ["/api/songs/source/cover", {}],
-    ["/api/songs/source/mashup", { additional_audio_id: "second" }],
-    ["/api/songs/source/extend", { continue_at: 1 }]
+    ["/api/songs", { instrumental: true, idempotency_key: "guard-1" }],
+    ["/api/samples", { instrumental: true, idempotency_key: "guard-2" }],
+    ["/api/songs/source/cover", { idempotency_key: "guard-3" }],
+    ["/api/songs/source/mashup", { additional_audio_id: "second", idempotency_key: "guard-4" }],
+    ["/api/songs/source/extend", { continue_at: 1, idempotency_key: "guard-5" }]
   ];
   const created = (calls: Call[]) => calls.filter((call) => call.name !== "account-usage");
 
@@ -1102,20 +1110,20 @@ describe("model and credit guards", () => {
 
   it("forwards an allowed model, and leaves the choice to Suno when the list is absent", async () => {
     const allowed = harness({ toolResults: { "account-usage": usage } });
-    assert.equal((await allowed.post("/api/songs", { instrumental: true, model: "v6-wild" })).status, 202);
+    assert.equal((await allowed.post("/api/songs", { instrumental: true, model: "v6-wild", idempotency_key: "mod-1" })).status, 202);
     assert.equal(allowed.calls.at(-1)?.args.model, "v6-wild");
     const unknown = harness({ toolResults: { "account-usage": {} } });
-    assert.equal((await unknown.post("/api/songs", { instrumental: true, model: "v7" })).status, 202);
+    assert.equal((await unknown.post("/api/songs", { instrumental: true, model: "v7", idempotency_key: "mod-2" })).status, 202);
     assert.equal(unknown.calls.at(-1)?.args.model, "v7");
   });
 
   it("forwards an optional custom model ID on song, sample and remix routes", async () => {
     const routes = [
-      { path: "/api/songs", name: "audio-create", body: { description: "Instrumental jazz" } },
-      { path: "/api/samples", name: "audio-create", body: { instrumental: true } },
-      { path: "/api/songs/source/cover", name: "audio-covers-create", body: {} },
-      { path: "/api/songs/source/extend", name: "audio-extensions-create", body: { continue_at: 4 } },
-      { path: "/api/songs/source/mashup", name: "audio-mashups-create", body: { additional_audio_id: "second" } }
+      { path: "/api/songs", name: "audio-create", body: { description: "Instrumental jazz", idempotency_key: "cm-1" } },
+      { path: "/api/samples", name: "audio-create", body: { instrumental: true, idempotency_key: "cm-2" } },
+      { path: "/api/songs/source/cover", name: "audio-covers-create", body: { idempotency_key: "cm-3" } },
+      { path: "/api/songs/source/extend", name: "audio-extensions-create", body: { continue_at: 4, idempotency_key: "cm-4" } },
+      { path: "/api/songs/source/mashup", name: "audio-mashups-create", body: { additional_audio_id: "second", idempotency_key: "cm-5" } }
     ];
     const { post, calls } = harness();
     for (const { path, name, body } of routes) {
@@ -1135,42 +1143,52 @@ describe("model and credit guards", () => {
 
   it("skips the account lookup when no guard needs it", async () => {
     const { post, calls } = harness();
-    assert.equal((await post("/api/songs", { instrumental: true })).status, 202);
+    assert.equal((await post("/api/songs", { instrumental: true, idempotency_key: "skip-1" })).status, 202);
     assert.deepEqual(calls.map((call) => call.name), ["audio-create"]);
   });
 
   it("refuses generation below MIN_CREDITS_REMAINING", async () => {
     const low = harness({ toolResults: { "account-usage": usage }, options: { minCreditsRemaining: 101 } });
-    for (const [path, body] of [...generationRoutes, ["/api/speech", { script: "Hello" }] as [string, Record<string, unknown>]]) {
+    for (const [path, body] of [...generationRoutes, ["/api/speech", { script: "Hello", idempotency_key: "guard-6" }] as [string, Record<string, unknown>]]) {
       assert.equal((await low.post(path, body)).status, 402, path);
     }
     assert.deepEqual(created(low.calls), []);
     const enough = harness({ toolResults: { "account-usage": usage }, options: { minCreditsRemaining: 100 } });
-    assert.equal((await enough.post("/api/songs", { instrumental: true })).status, 202);
+    assert.equal((await enough.post("/api/songs", { instrumental: true, idempotency_key: "enough-1" })).status, 202);
     assert.equal(enough.calls.at(-1)?.name, "audio-create");
   });
 
   it("refuses generation when the credit balance can't be read", async () => {
     const { post, calls } = harness({ toolResults: { "account-usage": {} }, options: { minCreditsRemaining: 1 } });
-    assert.equal((await post("/api/songs", { instrumental: true })).status, 502);
+    assert.equal((await post("/api/songs", { instrumental: true, idempotency_key: "unread-1" })).status, 502);
     assert.deepEqual(created(calls), []);
   });
 
   it("leaves joining and reads outside the credit guard", async () => {
     const { post, get } = harness({ toolResults: { "account-usage": usage }, options: { minCreditsRemaining: 101 } });
-    assert.equal((await post("/api/songs/a/full-song", {})).status, 202);
+    assert.equal((await post("/api/songs/a/full-song", { idempotency_key: "join-1" })).status, 202);
     assert.equal((await get("/api/songs/a")).status, 200);
   });
 
-  it("requires idempotency_key on generation when configured", async () => {
-    const { post, calls } = harness({ options: { requireIdempotencyKey: true } });
-    for (const [path, body] of generationRoutes) {
+  it("always requires idempotency_key on audio generation and joining routes", async () => {
+    const { post, calls } = harness();
+    const withoutKey: Array<[string, Record<string, unknown>]> = [
+      ["/api/songs", { instrumental: true }],
+      ["/api/samples", { instrumental: true }],
+      ["/api/songs/source/cover", {}],
+      ["/api/songs/source/mashup", { additional_audio_id: "second" }],
+      ["/api/songs/source/extend", { continue_at: 1 }],
+      ["/api/songs/source/full-song", {}],
+      ["/api/songs/source/stems", { mode: "two" }],
+      ["/api/sounds", { description: "Rain" }],
+      ["/api/speech", { script: "Hello" }]
+    ];
+    for (const [path, body] of withoutKey) {
       const response = await post(path, body);
       assert.equal(response.status, 400, path);
       const error = await response.json() as { issues: Array<{ path: string }> };
-      assert.equal(error.issues[0]?.path, "idempotency_key");
+      assert.equal(error.issues[0]?.path, "idempotency_key", path);
     }
-    assert.equal((await post("/api/speech", { script: "Hello" })).status, 400);
     assert.equal(calls.length, 0);
     assert.equal((await post("/api/songs", { instrumental: true, idempotency_key: "one" })).status, 202);
     assert.equal(calls.at(-1)?.args.idempotency_key, "one");
@@ -1208,15 +1226,15 @@ describe("custom models and Visuals routes", () => {
     { method: "POST", path: "/api/visuals/assets/a-1/download", name: "visuals-download", args: { id: "a-1" } },
     {
       method: "POST", path: "/api/visuals/images", name: "image-create", status: 202,
-      body: { prompt: "Paper moons", aspect: "1:1", model: "image-model", sequence_id: "seq-1", shot_id: "shot-1" }
+      body: { prompt: "Paper moons", aspect: "1:1", model: "image-model", sequence_id: "seq-1", shot_id: "shot-1", idempotency_key: "img-1" }
     },
     {
       method: "POST", path: "/api/visuals/videos", name: "video-create", status: 202,
-      body: { prompt: "Paper moons", duration_s: 5, song_id: "song-1", lip_sync: false, first_frame_asset_id: "a-1" }
+      body: { prompt: "Paper moons", duration_s: 20, song_id: "song-1", lip_sync: false, first_frame_asset_id: "a-1", continues_asset_id: "a-0", idempotency_key: "vid-1" }
     },
     {
       method: "POST", path: "/api/visuals/videos/assemble", name: "video-assemble", status: 202,
-      body: { song_id: "song-1", clips: [{ asset_id: "a-1", trim_start_s: 0.5, trim_end_s: 2.5 }], lyrics: false }
+      body: { song_id: "song-1", clips: [{ asset_id: "a-1", duration_s: 90, trim_start_s: 0.5, trim_end_s: 2.5 }], lyrics: false, idempotency_key: "asm-1" }
     },
     {
       method: "GET", path: "/api/visuals/sequences?query=moons&limit=20&cursor=next",
@@ -1227,7 +1245,7 @@ describe("custom models and Visuals routes", () => {
       body: {
         characters: [{ name: "Moon", asset_ids: ["a-1"] }],
         sets: [{ name: "Sky", asset_ids: ["a-2"] }],
-        shots: [{ duration_s: 2.5, characters: ["Moon"], set: "Sky" }],
+        shots: [{ duration_s: 20, characters: ["Moon"], set: "Sky" }],
         style: { typography: { family: "serif" }, colors: ["blue"] },
         idempotency_key: "create-sequence"
       }
@@ -1235,12 +1253,12 @@ describe("custom models and Visuals routes", () => {
     { method: "GET", path: "/api/visuals/sequences/seq-1?view=summary", name: "sequence-get", args: { id: "seq-1", view: "summary" } },
     {
       method: "PATCH", path: "/api/visuals/sequences/seq-1", name: "sequence-update",
-      body: { view: "changed", ops: [{ action: "split", shot_id: "shot-1", at_s: 1.25 }] },
-      args: { id: "seq-1", view: "changed", ops: [{ action: "split", shot_id: "shot-1", at_s: 1.25 }] }
+      body: { view: "changed", ops: [{ action: "split", shot_id: "shot-1", at_s: 1.25 }], idempotency_key: "update-sequence" },
+      args: { id: "seq-1", view: "changed", ops: [{ action: "split", shot_id: "shot-1", at_s: 1.25 }], idempotency_key: "update-sequence" }
     },
     {
       method: "POST", path: "/api/visuals/sequences/seq-1/generate", name: "sequence-generate", status: 202,
-      body: generateShots, args: { ...generateShots, id: "seq-1" }
+      body: { ...generateShots, idempotency_key: "gen-seq-1" }, args: { ...generateShots, idempotency_key: "gen-seq-1", id: "seq-1" }
     },
     { method: "POST", path: "/api/visuals/sequences/seq-1/export", name: "sequence-export", status: 202, args: { id: "seq-1" } },
     { method: "POST", path: "/api/visuals/uploads/consent", name: "visuals-upload-consent", body: consent },
@@ -1284,16 +1302,18 @@ describe("custom models and Visuals routes", () => {
       ["GET", "/api/visuals/sequences?limit=21"],
       ["POST", "/api/visuals/wait", { ids: ["gen-1"] }],
       ["POST", "/api/visuals/wait", { ids: "gen-1", until: "complete" }],
-      ["POST", "/api/visuals/images", { aspect: "1:1" }],
-      ["POST", "/api/visuals/videos", { prompt: "Moons", duration_s: 4 }],
-      ["POST", "/api/visuals/videos/assemble", { song_id: "s", clips: Array(41).fill({ asset_id: "a" }) }],
-      ["POST", "/api/visuals/sequences", { shots: [{ duration_s: 0 }] }],
-      ["POST", "/api/visuals/sequences", { shots: Array(201).fill({ duration_s: 1 }) }],
-      ["POST", "/api/visuals/sequences", { shots: [{ duration_s: 1 }], sets: [{ name: "Sky", asset_ids: [] }] }],
-      ["POST", "/api/visuals/sequences/s/generate", { step: "clips", shots: Array(9).fill(generateShots.shots[0]) }],
-      ["POST", "/api/visuals/sequences/s/generate", { step: "clips", shots: [{ shot_id: "shot-1" }] }],
-      ["PATCH", "/api/visuals/sequences/s", { ops: Array(50).fill({ action: "delete", shot_id: "shot-1" }) }],
-      ["PATCH", "/api/visuals/sequences/s", { id: "other" }],
+      ["POST", "/api/visuals/images", { aspect: "1:1", idempotency_key: "img-bad" }],
+      ["POST", "/api/visuals/videos", { prompt: "Moons", duration_s: 4.5, idempotency_key: "vid-bad" }],
+      ["POST", "/api/visuals/videos", { prompt: "Moons", continues_asset_id: 123, idempotency_key: "vid-bad-2" }],
+      ["POST", "/api/visuals/videos/assemble", { song_id: "s", clips: [{ asset_id: "a", duration_s: 0 }], idempotency_key: "asm-bad-1" }],
+      ["POST", "/api/visuals/videos/assemble", { song_id: "s", clips: Array(41).fill({ asset_id: "a" }), idempotency_key: "asm-bad-2" }],
+      ["POST", "/api/visuals/sequences", { shots: [{ duration_s: 0 }], idempotency_key: "seq-bad-1" }],
+      ["POST", "/api/visuals/sequences", { shots: Array(201).fill({ duration_s: 1 }), idempotency_key: "seq-bad-2" }],
+      ["POST", "/api/visuals/sequences", { shots: [{ duration_s: 1 }], sets: [{ name: "Sky", asset_ids: [] }], idempotency_key: "seq-bad-3" }],
+      ["POST", "/api/visuals/sequences/s/generate", { step: "clips", shots: Array(9).fill(generateShots.shots[0]), idempotency_key: "gen-bad-1" }],
+      ["POST", "/api/visuals/sequences/s/generate", { step: "clips", shots: [{ shot_id: "shot-1" }], idempotency_key: "gen-bad-2" }],
+      ["PATCH", "/api/visuals/sequences/s", { ops: Array(50).fill({ action: "delete", shot_id: "shot-1" }), idempotency_key: "upd-bad-1" }],
+      ["PATCH", "/api/visuals/sequences/s", { id: "other", idempotency_key: "upd-bad-2" }],
       ["POST", "/api/visuals/uploads/consent", { decisions: [] }],
       ["POST", "/api/visuals/uploads/consent", { decisions: [{ consent_key: "visual_upload", version: 1 }] }],
       ["POST", "/api/visuals/uploads/sessions", { bytes: 0, content_type: "image/png" }],
@@ -1306,37 +1326,39 @@ describe("custom models and Visuals routes", () => {
     assert.deepEqual(calls, []);
   });
 
-  it("requires keys for Visual generation and assembly without consulting song credits", async () => {
-    const { post, calls } = harness({
-      options: { minCreditsRemaining: 101, requireIdempotencyKey: true },
+  it("requires keys for Visual generation, assembly and sequence writes without consulting song credits", async () => {
+    const { send, calls } = harness({
+      options: { minCreditsRemaining: 101 },
       toolResults: { "account-usage": usage }
     });
-    const generation = [
-      { path: "/api/visuals/images", name: "image-create", body: { prompt: "Moons", model: "visual-image-model" } },
-      { path: "/api/visuals/videos", name: "video-create", body: { prompt: "Moons", model: "visual-video-model" } },
-      { path: "/api/visuals/sequences/seq-1/generate", name: "sequence-generate", body: generateShots },
-      { path: "/api/visuals/videos/assemble", name: "video-assemble", body: { song_id: "song-1", clips: [{ asset_id: "a-1" }] } }
+    const writes: Array<{ method: "POST" | "PATCH"; path: string; name: string; status: number; body: Record<string, unknown> }> = [
+      { method: "POST", path: "/api/visuals/images", name: "image-create", status: 202, body: { prompt: "Moons", model: "visual-image-model" } },
+      { method: "POST", path: "/api/visuals/videos", name: "video-create", status: 202, body: { prompt: "Moons", model: "visual-video-model" } },
+      { method: "POST", path: "/api/visuals/sequences/seq-1/generate", name: "sequence-generate", status: 202, body: generateShots },
+      { method: "POST", path: "/api/visuals/videos/assemble", name: "video-assemble", status: 202, body: { song_id: "song-1", clips: [{ asset_id: "a-1" }] } },
+      { method: "POST", path: "/api/visuals/sequences", name: "sequence-create", status: 201, body: { shots: [{ duration_s: 2 }] } },
+      { method: "PATCH", path: "/api/visuals/sequences/seq-1", name: "sequence-update", status: 200, body: { view: "changed" } }
     ];
-    for (const { path, body } of generation) {
-      const response = await post(path, body);
+    for (const { method, path, body } of writes) {
+      const response = await send(method, path, body);
       assert.equal(response.status, 400, path);
       const error = await response.json() as { issues: Array<{ path: string }> };
-      assert.equal(error.issues[0]?.path, "idempotency_key");
+      assert.equal(error.issues[0]?.path, "idempotency_key", path);
     }
     assert.deepEqual(calls, []);
-    for (const { path, body, name } of generation) {
+    for (const { method, path, body, name, status } of writes) {
       const idempotency_key = `once-${name}`;
-      assert.equal((await post(path, { ...body, idempotency_key })).status, 202, path);
+      assert.equal((await send(method, path, { ...body, idempotency_key })).status, status, path);
       assert.equal(calls.at(-1)?.args.idempotency_key, idempotency_key);
     }
-    assert.deepEqual(calls.map(({ name }) => name), generation.map(({ name }) => name));
+    assert.deepEqual(calls.map(({ name }) => name), writes.map(({ name }) => name));
   });
 
-  it("returns a dry-run quote without a key, and maps a Suno balance rejection on generation", async () => {
+  it("returns a dry-run quote with a key, and maps a Suno balance rejection on generation", async () => {
     const quote = { dry_run: true, credits: 4, visuals_credits_remaining: 0 };
     const insufficient = { code: "insufficient_credits", message: "Visual balance too low" };
     const { post, calls } = harness({
-      options: { minCreditsRemaining: 101, requireIdempotencyKey: true },
+      options: { minCreditsRemaining: 101 },
       toolResults: {
         "image-create": ({ dry_run }) => {
           if (dry_run) return quote;
@@ -1353,7 +1375,8 @@ describe("custom models and Visuals routes", () => {
       { path: "/api/visuals/sequences/seq-1/generate", body: generateShots, name: "sequence-generate" }
     ];
     for (const { path, body, name } of quotes) {
-      const response = await post(path, { ...body, dry_run: true });
+      assert.equal((await post(path, { ...body, dry_run: true })).status, 400, path);
+      const response = await post(path, { ...body, dry_run: true, idempotency_key: `quote-${name}` });
       assert.equal(response.status, 200);
       assert.deepEqual(await response.json(), quote);
       assert.equal(calls.at(-1)?.name, name);
@@ -1409,7 +1432,7 @@ describe("generating and waiting in one request", () => {
           : { clips: [clip("b", "complete")] }
       }
     });
-    const response = await post("/api/songs?wait=complete", { instrumental: true });
+    const response = await post("/api/songs?wait=complete", { instrumental: true, idempotency_key: "wait-1" });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
       created: { id: "a", clip_ids: ["a", "b"], status: "submitted" },
@@ -1425,11 +1448,11 @@ describe("generating and waiting in one request", () => {
 
   it("supports the same wait on remix and speech routes", async () => {
     const requests: Array<[string, Record<string, unknown>]> = [
-      ["/api/samples", { instrumental: true }],
-      ["/api/songs/source/cover", {}],
-      ["/api/songs/source/mashup", { additional_audio_id: "second" }],
-      ["/api/songs/source/extend", { continue_at: 1 }],
-      ["/api/speech", { script: "Hello" }]
+      ["/api/samples", { instrumental: true, idempotency_key: "w-1" }],
+      ["/api/songs/source/cover", { idempotency_key: "w-2" }],
+      ["/api/songs/source/mashup", { additional_audio_id: "second", idempotency_key: "w-3" }],
+      ["/api/songs/source/extend", { continue_at: 1, idempotency_key: "w-4" }],
+      ["/api/speech", { script: "Hello", idempotency_key: "w-5" }]
     ];
     for (const [path, body] of requests) {
       const { post } = harness({
@@ -1449,7 +1472,7 @@ describe("generating and waiting in one request", () => {
       toolResults: { "audio-create": { id: "a" }, "audio-wait": clip("a", "queued") },
       options: { waitPollMs: 100 }
     });
-    const response = await post("/api/songs?wait=complete&timeout=1", { instrumental: true });
+    const response = await post("/api/songs?wait=complete&timeout=1", { instrumental: true, idempotency_key: "timeout-1" });
     assert.equal(response.status, 202);
     assert.deepEqual(await response.json(), {
       created: { id: "a" }, clips: [clip("a", "queued")], pending: ["a"], timed_out: true
@@ -1463,7 +1486,7 @@ describe("generating and waiting in one request", () => {
         "audio-wait": () => { throw new SunoToolError({ error: "slow down", code: "rate_limited" }); }
       }
     });
-    const response = await post("/api/songs?wait=complete", { instrumental: true });
+    const response = await post("/api/songs?wait=complete", { instrumental: true, idempotency_key: "wait-1" });
     assert.equal(response.status, 202);
     assert.deepEqual(await response.json(), {
       created: { id: "a" }, clips: [], pending: ["a"], timed_out: false,
@@ -1473,7 +1496,7 @@ describe("generating and waiting in one request", () => {
 
   it("reports a creation with no clip IDs instead of waiting", async () => {
     const { post, calls } = harness({ toolResults: { "audio-create": { status: "submitted" } } });
-    const response = await post("/api/songs?wait=complete", { instrumental: true });
+    const response = await post("/api/songs?wait=complete", { instrumental: true, idempotency_key: "wait-1" });
     assert.equal(response.status, 202);
     assert.deepEqual((await response.json() as { created: unknown }).created, { status: "submitted" });
     assert.equal(calls.some((call) => call.name === "audio-wait"), false);
@@ -1481,7 +1504,7 @@ describe("generating and waiting in one request", () => {
 
   it("keeps a malformed creation result instead of failing after spending credits", async () => {
     const { post, calls } = harness({ toolResults: { "audio-create": malformedResult } });
-    const response = await post("/api/songs?wait=complete", { instrumental: true });
+    const response = await post("/api/songs?wait=complete", { instrumental: true, idempotency_key: "wait-1" });
     assert.equal(response.status, 202);
     assert.deepEqual(await response.json(), {
       created: malformedResult, clips: [], pending: [], timed_out: false,
@@ -1494,7 +1517,7 @@ describe("generating and waiting in one request", () => {
     const { post, calls } = harness({
       toolResults: { "audio-create": { id: "a" }, "audio-wait": malformedResult }
     });
-    const response = await post("/api/songs?wait=complete", { instrumental: true });
+    const response = await post("/api/songs?wait=complete", { instrumental: true, idempotency_key: "wait-1" });
     assert.equal(response.status, 202);
     assert.deepEqual(await response.json(), {
       created: { id: "a" }, clips: [], pending: ["a"], timed_out: false,
@@ -1690,6 +1713,7 @@ describe("listening without download credits", () => {
       ["/api/songs/source", "audio-retrieve", playable(first), embedded(first)],
       ["/api/library", "library-list", { items: [playable(first)] }, { items: [embedded(first)] }],
       ["/api/playlists/p/songs", "playlists-list-clips", { clips: [playable(first)] }, { clips: [embedded(first)] }],
+      ["/api/albums/alb-1/songs", "albums-list-clips", { clips: [playable(first)] }, { clips: [embedded(first)] }],
       ["/api/songs/source/wait", "audio-wait", { ...playable(first), clips: [playable(first)] }, { ...embedded(first), clips: [embedded(first)] }]
     ];
     for (const [path, tool, result, expected] of shapes) {
@@ -1721,7 +1745,7 @@ describe("listening without download credits", () => {
     const { post } = harness({
       toolResults: { "audio-create": created, "audio-wait": { clips: [playable(first), playable(second)] } }
     });
-    const response = await post("/api/songs?wait=complete", { instrumental: true });
+    const response = await post("/api/songs?wait=complete", { instrumental: true, idempotency_key: "wait-1" });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
       created: { ...created, embed_url: `https://suno.com/embed/${first}` },

@@ -35,7 +35,7 @@ const createSongFields = {
   voice_id: boundedId.optional(),
   workspace_id: z.string().uuid().optional(),
   controls: controlsSchema.optional(),
-  idempotency_key: idempotencyKey.optional()
+  idempotency_key: idempotencyKey
 };
 
 type SongModeInput = {
@@ -122,7 +122,7 @@ const remixFields = {
   controls: controlsSchema.optional(),
   duration: duration.optional(),
   max_mode: z.boolean().optional(),
-  idempotency_key: idempotencyKey.optional(),
+  idempotency_key: idempotencyKey,
   lyrics: z.string().min(1).max(5000).optional(),
   model: z.string().min(1).optional(),
   custom_model_id: z.string().optional(),
@@ -152,7 +152,7 @@ export const createExtensionSchema = z.object({
 }).strict();
 
 export const fullSongSchema = z.object({
-  idempotency_key: idempotencyKey.optional()
+  idempotency_key: idempotencyKey
 }).strict();
 
 export const listenSchema = z.object({
@@ -172,7 +172,7 @@ export const createSoundSchema = z.object({
     "Cm", "C#m", "Dm", "D#m", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "A#m", "Bm"
   ]).optional(),
   title: z.string().min(1).max(256).optional(),
-  idempotency_key: idempotencyKey.optional()
+  idempotency_key: idempotencyKey
 }).strict();
 
 export const uploadSessionSchema = z.object({
@@ -265,7 +265,7 @@ export const createSpeechSchema = z.object({
   duration: duration.optional(),
   duration_guidance: z.boolean().optional(),
   duration_strict: z.boolean().optional(),
-  idempotency_key: idempotencyKey.optional(),
+  idempotency_key: idempotencyKey,
   negative_style: z.string().min(1).max(1000).optional(),
   style: z.string().min(1).max(1000).optional(),
   title: z.string().min(1).max(256).optional(),
@@ -313,7 +313,7 @@ export const songSettingsSchema = z.object({
 
 export const createStemsSchema = z.object({
   mode: z.enum(["two", "twelve"]),
-  idempotency_key: idempotencyKey.optional()
+  idempotency_key: idempotencyKey
 }).strict();
 
 export const voicesQuerySchema = z.object({
@@ -328,6 +328,17 @@ export const customModelsQuerySchema = z.object({
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   query: z.string().min(1).max(200).optional()
+}).strict();
+
+export const albumsQuerySchema = z.object({
+  cursor: libraryFields.cursor,
+  limit: libraryFields.limit,
+  query: z.string().min(1).max(200).optional()
+}).strict();
+
+export const albumClipsQuerySchema = z.object({
+  cursor: libraryFields.cursor,
+  limit: libraryFields.limit
 }).strict();
 
 export const playlistsQuerySchema = z.object({
@@ -399,7 +410,7 @@ export const visualWaitSchema = z.object({
 const visualGenerationFields = {
   aspect: visualAspect.optional(),
   dry_run: z.boolean().optional(),
-  idempotency_key: idempotencyKey.optional(),
+  idempotency_key: idempotencyKey,
   model: z.string().optional()
 };
 
@@ -414,7 +425,8 @@ export const createImageSchema = z.object(visualPromptFields).strict();
 
 export const createVideoSchema = z.object({
   ...visualPromptFields,
-  duration_s: z.number().int().min(5).max(15).optional(),
+  continues_asset_id: z.string().optional(),
+  duration_s: z.number().int().optional(),
   first_frame_asset_id: z.string().optional(),
   last_frame_asset_id: z.string().optional(),
   lip_sync: z.boolean().optional(),
@@ -427,11 +439,11 @@ export const assembleVideoSchema = z.object({
   aspect: visualAspect.optional(),
   clips: z.array(z.looseObject({
     asset_id: z.string(),
-    duration_s: z.number().positive().max(60).optional(),
+    duration_s: z.number().positive().optional(),
     trim_end_s: z.number().optional(),
     trim_start_s: z.number().min(0).optional()
   })).min(1).max(40),
-  idempotency_key: idempotencyKey.optional(),
+  idempotency_key: idempotencyKey,
   lyrics: z.boolean().optional(),
   song_id: z.string(),
   song_start_s: z.number().min(0).optional()
@@ -464,12 +476,12 @@ const sequenceStyle = z.looseObject({});
 export const createSequenceSchema = z.object({
   aspect: visualAspect.optional(),
   characters: z.array(sequenceReference).max(12).optional(),
-  idempotency_key: idempotencyKey.optional(),
+  idempotency_key: idempotencyKey,
   lyrics: z.boolean().optional(),
   sets: z.array(sequenceReference).max(12).optional(),
   shots: z.array(z.looseObject({
     ...sequenceShotFields,
-    duration_s: z.number().positive().max(15)
+    duration_s: z.number().positive()
   })).min(1).max(200),
   song_id: z.string().optional(),
   song_start_s: z.number().min(0).optional(),
@@ -483,7 +495,7 @@ const sequenceReferenceUpdate = sequenceReference.partial({ asset_ids: true }).e
 
 export const updateSequenceSchema = z.object({
   characters: z.array(sequenceReferenceUpdate).optional(),
-  idempotency_key: idempotencyKey.optional(),
+  idempotency_key: idempotencyKey,
   ops: z.array(z.looseObject({
     action: z.enum(["move", "delete", "trim", "split", "add"]),
     after_shot_id: z.string().optional(),

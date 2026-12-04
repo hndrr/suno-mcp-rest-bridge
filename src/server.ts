@@ -31,7 +31,6 @@ const app = createApp({
   maxUploadBytes: maxUploadMb * 1024 * 1024,
   allowedTools,
   minCreditsRemaining,
-  requireIdempotencyKey: process.env.REQUIRE_IDEMPOTENCY_KEY === "true",
   tools: {
     callTool: callSunoTool,
     listTools: listSunoTools

@@ -1,6 +1,6 @@
 # Suno MCP → REST API bridge (TypeScript / Hono)
 
-An **unofficial, single-account local** REST adapter for Suno's **official MCP** endpoint at `https://api.suno.com/mcp`. Supports short samples, custom songs, speech, sound effects and loops, library search, audio and MIDI uploads, covers, mashups, extensions, full-song joining, stem separation, MIDI transcription, song settings, status polling and events, audio analysis and questions, downloads, voices, playlists and workspaces. **No unofficial Suno scraper or third-party Suno API is involved.**
+An **unofficial, single-account local** REST adapter for Suno's **official MCP** endpoint at `https://api.suno.com/mcp`. Supports short samples, custom songs, speech, sound effects and loops, library search, audio and MIDI uploads, covers, mashups, extensions, full-song joining, stem separation, MIDI transcription, song settings, status polling and events, audio analysis and questions, downloads, voices, albums, playlists and workspaces. **No unofficial Suno scraper or third-party Suno API is involved.**
 
 The bridge also supports custom music models and Suno Visuals for images, videos, characters and sequences.
 
@@ -79,6 +79,8 @@ export API_KEY=YOUR_LOCAL_API_KEY
 | GET | `/api/library/liked` | `library-liked` | Songs you liked |
 | GET | `/api/voices` | `voices-list` | List your voices to use as `voice_id` |
 | POST | `/api/voices/start` | `voices-start` | Get a suno.com URL where you create a voice |
+| GET | `/api/albums` | `albums-list` | List or search albums |
+| GET | `/api/albums/:id/songs` | `albums-list-clips` | List an album's songs |
 | GET, POST | `/api/playlists` | `playlists-list`, `playlists-create` | List or create playlists |
 | GET, POST, DELETE | `/api/playlists/:id/songs` | `playlists-list-clips`, `playlists-add-clips`, `playlists-remove-clips` | List, add or remove a playlist's songs |
 | GET, POST | `/api/workspaces` | `workspaces-list`, `workspaces-create` | List or create workspaces |
@@ -157,7 +159,7 @@ To customize the prompt instead of description, use `lyrics` and `style`; **do n
 ```bash
 curl -sS -X POST "$BASE/api/samples" \
   -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
-  -d '{"lyrics":"[Instrumental]", "style":"bright synth pop, clean guitars", "instrumental":true, "duration":30}'
+  -d '{"lyrics":"[Instrumental]", "style":"bright synth pop, clean guitars", "instrumental":true, "duration":30, "idempotency_key":"sample-002"}'
 ```
 
 ### Max Mode
@@ -167,7 +169,7 @@ Set the top-level `max_mode` field to `true` to enable Suno's Max Mode on song, 
 ```bash
 curl -sS -X POST "$BASE/api/songs" \
   -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
-  -d '{"description":"Bright hi-fi pop with consistent female vocals", "max_mode":true}'
+  -d '{"description":"Bright hi-fi pop with consistent female vocals", "max_mode":true, "idempotency_key":"song-max-001"}'
 ```
 
 The field accepts JSON booleans only. Explicit `false` is forwarded unchanged; omitting it leaves the field out of the Suno request. It is independent of `controls` and does not change the duration or select a model. Availability and credit costs are determined by Suno.
@@ -182,7 +184,8 @@ Song, sample, cover, mashup and extension requests accept `controls.variety`: an
 {
   "description": "Chop the vocal hook from Sunrise into a lo-fi beat",
   "reference_audio_ids": ["SOURCE_CLIP_ID"],
-  "controls": {"variety": 2}
+  "controls": {"variety": 2},
+  "idempotency_key": "remix-001"
 }
 ```
 
@@ -249,7 +252,7 @@ An optional `title` (up to 256 characters) is forwarded, matching the current in
 ```bash
 curl -sS -X POST "$BASE/api/songs/SOURCE_A/mashup" \
   -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
-  -d '{"additional_audio_id":"SOURCE_B", "style":"glossy electronic pop", "duration":30}'
+  -d '{"additional_audio_id":"SOURCE_B", "style":"glossy electronic pop", "duration":30, "idempotency_key":"mashup-001"}'
 ```
 
 Mashup takes **exactly two** sources. The inputs can be uploaded clips or songs the user is allowed to remix.
@@ -259,14 +262,15 @@ Mashup takes **exactly two** sources. The inputs can be uploaded clips or songs 
 ```bash
 curl -sS -X POST "$BASE/api/songs/SOURCE_CLIP_ID/extend" \
   -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
-  -d '{"continue_at":18.5, "duration":30, "style":"bright indie pop"}'
+  -d '{"continue_at":18.5, "duration":30, "style":"bright indie pop", "idempotency_key":"extend-001"}'
 ```
 
 `extend` generates **only the continuation**. When complete, join the desired extension chain (the last extension's clip ID):
 
 ```bash
 curl -sS -X POST "$BASE/api/songs/FINAL_EXTENSION_ID/full-song" \
-  -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" -d '{}'
+  -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
+  -d '{"idempotency_key":"full-song-001"}'
 ```
 
 Joining itself doesn't use generation credits. Use the new clip ID from the result to retrieve the merged song.
@@ -328,10 +332,8 @@ The stream polls for this connection only. The bridge keeps no job state, so a r
 
 ## 10. Guard your credits
 
-Set these in `.env`; both apply to `/api/songs`, `/api/samples`, `/api/speech`, `/api/sounds`, `/cover`, `/mashup` and `/extend`:
-
-- `MIN_CREDITS_REMAINING`: returns 402 instead of generating when the song-credit balance is below this value. It reads the balance before each request and doesn't know what the request will cost, so the balance can still end up below the value. If the balance can't be read, the request is refused with 502. A retry with the same `idempotency_key` is refused too once the balance is too low.
-- `REQUIRE_IDEMPOTENCY_KEY=true`: returns 400 when a request has no `idempotency_key`, which protects against double charges when a client retries after a timeout.
+- `MIN_CREDITS_REMAINING` (`.env`): applies to `/api/songs`, `/api/samples`, `/api/speech`, `/api/sounds`, `/cover`, `/mashup`, `/extend`, `/stems` and `/midi`. Returns 402 instead of generating when the song-credit balance is below this value. It reads the balance before each request and doesn't know what the request will cost, so the balance can still end up below the value. If the balance can't be read, the request is refused with 502. A retry with the same `idempotency_key` is refused too once the balance is too low.
+- **`idempotency_key` is always required** by Suno on audio generation, joining (`/full-song`), stem separation, Visual generation/assembly and sequence creation/updates. Send a unique key per logical request and reuse the same key when retrying after a timeout to avoid double charges; missing keys return HTTP 400 before contacting Suno.
 
 ## 11. Download a song
 
@@ -386,7 +388,7 @@ curl -sS -X POST "$BASE/api/sounds?wait=complete" \
   -d '{"description":"Boom bap drums", "loop":true, "tempo":90, "key":"Am", "idempotency_key":"drums-001"}'
 ```
 
-Requires a suno.com sign-in on Pro or higher. Suno generates two clips at one credit each. `description` is required (1–500 characters); optional fields are `loop`, integer `tempo` (1–300 BPM), `key`, `title` and `idempotency_key`. Keys use sharp notation, e.g. `C#` or `C#m`. Suno chooses the model and duration. The existing credit guards and generation-wait options apply, and every returned `clip_ids` entry is preserved. Without `?wait`, the response is HTTP 202; use the song retrieval and wait routes for each clip.
+Requires a suno.com sign-in on Pro or higher. Suno generates two clips at one credit each. `description` (1–500 characters) and `idempotency_key` are required; optional fields are `loop`, integer `tempo` (1–300 BPM), `key` and `title`. Keys use sharp notation, e.g. `C#` or `C#m`. Suno chooses the model and duration. The existing credit guards and generation-wait options apply, and every returned `clip_ids` entry is preserved. Without `?wait`, the response is HTTP 202; use the song retrieval and wait routes for each clip.
 
 ## Generate from a MIDI score
 
@@ -421,9 +423,9 @@ curl -sS -X POST "$BASE/api/songs/CLIP_ID/stems" \
 
 This returns HTTP 202. Use the returned group's `id` in `GET /api/songs/CLIP_ID/stems/GROUP_ID` until its `status` leaves `pending`. `two` produces two takes of vocals and instrumental (four clips); `twelve` produces two takes of twelve parts (24 clips). `partial` means only some stems succeeded; inspect every stem. Each `audio_id` is an ordinary clip ID. The source must be a finished song in the signed-in user's library; a stem cannot be split again.
 
-Suno currently describes costs of 10 credits for `two` and 50 for `twelve`, charged per successful take. Confirm the desired mode and cost before starting. The bridge applies `MIN_CREDITS_REMAINING` and `REQUIRE_IDEMPOTENCY_KEY`; reuse the same key to retry a split safely. Stem groups use their own retrieval route, so `?wait=` is rejected on stem creation. Retrieval does not start another split.
+Suno currently describes costs of 10 credits for `two` and 50 for `twelve`, charged per successful take. Confirm the desired mode and cost before starting. The bridge applies `MIN_CREDITS_REMAINING` and requires `idempotency_key`; reuse the same key to retry a split safely. Stem groups use their own retrieval route, so `?wait=` is rejected on stem creation. Retrieval does not start another split.
 
-For transcription, repeatedly call `POST /api/songs/CLIP_ID/midi` with an empty body or `{}`. It returns HTTP 200 with `status: processing` while working, `ok` with the MIDI `url` and `instruments` when ready, or `failed` if it could not finish. Suno requires a Studio-enabled Premier plan and currently describes a 10-credit charge for a new transcription, with free retrieval of an existing transcription and no transcription charge for its generative Get Stems clips. Confirm the cost before the first call; inspect `/api/tools` for current requirements. The bridge checks `MIN_CREDITS_REMAINING` on each call. There is no `idempotency_key` input for this tool, so `REQUIRE_IDEMPOTENCY_KEY` does not block it; Suno caches transcription by clip ID. A still-generating source returns `not_ready` (HTTP 422); wait for completion before retrying.
+For transcription, repeatedly call `POST /api/songs/CLIP_ID/midi` with an empty body or `{}`. It returns HTTP 200 with `status: processing` while working, `ok` with the MIDI `url` and `instruments` when ready, or `failed` if it could not finish. Suno requires a Studio-enabled Premier plan and currently describes a 10-credit charge for a new transcription, with free retrieval of an existing transcription and no transcription charge for its generative Get Stems clips. Confirm the cost before the first call; inspect `/api/tools` for current requirements. The bridge checks `MIN_CREDITS_REMAINING` on each call. There is no `idempotency_key` input for this tool; Suno caches transcription by clip ID. A still-generating source returns `not_ready` (HTTP 422); wait for completion before retrying.
 
 ## Edit captions and song settings
 
@@ -440,7 +442,7 @@ Use `GET /api/visuals/models` for model selection. Image creation, video creatio
 ```bash
 curl -sS "$BASE/api/visuals/images" \
   -H "Authorization: Bearer $API_KEY" -H 'Content-Type: application/json' \
-  -d '{"prompt":"Paper moons over a city","aspect":"16:9","dry_run":true}'
+  -d '{"prompt":"Paper moons over a city","aspect":"16:9","dry_run":true,"idempotency_key":"paper-moons-quote-001"}'
 
 curl -sS "$BASE/api/visuals/images" \
   -H "Authorization: Bearer $API_KEY" -H 'Content-Type: application/json' \
@@ -451,7 +453,7 @@ curl -sS "$BASE/api/visuals/wait" \
   -d '{"ids":"GENERATION_ID","view":"summary"}'
 ```
 
-When `REQUIRE_IDEMPOTENCY_KEY=true`, requests that generate images, videos or sequence media, as well as video assembly requests, require a key. Quotes can be requested without a key. Suno validates the selected Visual model and handles the separate [Visual credit balance](https://help.suno.com/en/articles/14661185).
+Suno requires `idempotency_key` on image/video/sequence generation (including `dry_run: true` quotes), video assembly, and sequence creation/updates. Suno validates the selected Visual model and handles the separate [Visual credit balance](https://help.suno.com/en/articles/14661185).
 
 ### Upload an image or video
 

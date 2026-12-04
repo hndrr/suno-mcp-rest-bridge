@@ -5,6 +5,8 @@ import { z } from "zod";
 import { previewHeaders, previewPath, renderPreviewPage, withEmbedUrls } from "./embed.js";
 import type { JsonObject, JsonValue, SunoTool } from "./suno.js";
 import {
+  albumClipsQuerySchema,
+  albumsQuerySchema,
   assembleVideoSchema,
   charactersQuerySchema,
   createCoverSchema,
@@ -79,11 +81,10 @@ export type BridgeOptions = {
   maxUploadBytes?: number;
   allowedTools?: string[];
   minCreditsRemaining?: number;
-  requireIdempotencyKey?: boolean;
   waitPollMs?: number;
 };
 
-type ChargeableArgs = Record<string, unknown> & { model?: string; idempotency_key?: string };
+type ChargeableArgs = Record<string, unknown> & { model?: string };
 
 // Suno MCP errors carry a string `code` but no HTTP status.
 const upstreamStatuses = new Map<string, 400 | 402 | 403 | 404 | 409 | 422 | 429>([
@@ -193,7 +194,6 @@ export function createApp({
   maxUploadBytes = 32 * 1024 * 1024,
   allowedTools = ["account-usage", "audio-retrieve", "library-list"],
   minCreditsRemaining,
-  requireIdempotencyKey = false,
   waitPollMs = 1000
 }: BridgeOptions): Hono {
   if (!apiKey || apiKey === "replace_with_a_random_key") {
@@ -211,18 +211,8 @@ export function createApp({
     withEmbedUrls(await tools.callTool(name, args));
   const app = new Hono();
 
-  const requireGenerationKey = (key: string | undefined) => {
-    if (requireIdempotencyKey && !key) {
-      throw new BridgeError(400, "Invalid request", [{
-        path: "idempotency_key",
-        message: "REQUIRE_IDEMPOTENCY_KEY is on; send a unique idempotency_key"
-      }]);
-    }
-  };
-
   // A guard that can't read the account refuses rather than spending credits unchecked.
-  const guardCharge = async ({ model, idempotency_key }: ChargeableArgs, supportsIdempotencyKey = true) => {
-    if (supportsIdempotencyKey) requireGenerationKey(idempotency_key);
+  const guardCharge = async ({ model }: ChargeableArgs) => {
     if (!model && minCreditsRemaining === undefined) return;
     const usage = fields(await callTool("account-usage", {}));
     if (model && Array.isArray(usage.allowed_models) && !usage.allowed_models.includes(model)) {
@@ -268,12 +258,8 @@ export function createApp({
   const generateVisual = async (
     c: Context,
     tool: string,
-    args: Record<string, unknown> & { dry_run?: boolean; idempotency_key?: string }
-  ) => {
-    // Suno validates Visual models and balance separately from account-usage's song credits.
-    if (!args.dry_run) requireGenerationKey(args.idempotency_key);
-    return c.json(await tools.callTool(tool, args), args.dry_run ? 200 : 202);
-  };
+    args: Record<string, unknown> & { dry_run?: boolean }
+  ) => c.json(await tools.callTool(tool, args), args.dry_run ? 200 : 202);
 
   app.get("/", (c) => c.json({
     service: "suno-mcp-rest-bridge",
@@ -288,6 +274,7 @@ export function createApp({
       customModels: "/api/custom-models",
       library: "/api/library",
       voices: "/api/voices",
+      albums: "/api/albums",
       playlists: "/api/playlists",
       workspaces: "/api/workspaces",
       sounds: "/api/sounds",
@@ -360,6 +347,16 @@ export function createApp({
   );
   // Returns a suno.com URL where the user records and verifies the voice.
   app.post("/api/voices/start", async (c) => c.json(await callTool("voices-start", {})));
+
+  app.get("/api/albums", async (c) =>
+    c.json(await callTool("albums-list", parse(albumsQuerySchema, queryObject(c))))
+  );
+  app.get("/api/albums/:id/songs", async (c) =>
+    c.json(await callTool("albums-list-clips", {
+      ...parse(albumClipsQuerySchema, queryObject(c)),
+      id: validId(c.req.param("id"))
+    }))
+  );
 
   app.get("/api/playlists", async (c) =>
     c.json(await callTool("playlists-list", parse(playlistsQuerySchema, queryObject(c))))
@@ -476,7 +473,7 @@ export function createApp({
   app.post("/api/songs/:id/midi", async (c) => {
     const id = validId(c.req.param("id"));
     parse(emptyBodySchema, await jsonBody(c, true));
-    await guardCharge({}, false); // audio-midi has no idempotency_key argument.
+    await guardCharge({});
     return c.json(await callTool("audio-midi", { id }));
   });
   app.post("/api/songs/:id/stems", async (c) => {
