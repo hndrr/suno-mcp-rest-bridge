@@ -33,7 +33,7 @@ npm run dev   # 127.0.0.1:8787で起動
 curl -X POST http://127.0.0.1:8787/api/samples \
   -H 'Authorization: Bearer YOUR_KEY' \
   -H 'Content-Type: application/json' \
-  -d '{"description":"Bright hi-fi future pop with female vocals", "duration":15}'
+  -d '{"description":"Bright hi-fi future pop with female vocals", "duration":15, "idempotency_key":"sample-001"}'
 ```
 
 指定できる尺は15〜60秒です。既定値は **15秒・指定尺で打ち切り**。現行Suno MCPには `clip_count` がないため、曲数はSuno側の既定動作に従います。通常生成・サンプル・Cover・Mashup・Extendに `clip_count` を指定すると400になります。1回のリクエストで複数曲が生成され、各曲のクレジットが使われる場合があります。Suno MCPの15秒未満の直接生成には対応していません（5〜10秒の切り出しは別途音声編集が必要）。
@@ -59,7 +59,7 @@ IDの前後の空白は除去し、重複IDは1件にまとめてSunoへ送り�
 curl -X POST http://127.0.0.1:8787/api/songs \
   -H 'Authorization: Bearer YOUR_KEY' \
   -H 'Content-Type: application/json' \
-  -d '{"description":"Bright hi-fi pop with consistent female vocals", "max_mode":true}'
+  -d '{"description":"Bright hi-fi pop with consistent female vocals", "max_mode":true, "idempotency_key":"song-max-001"}'
 ```
 
 指定できるのはJSONの `true` / `false` です。文字列の `"true"` などは400になります。`false` はそのまま転送し、省略した場合はSunoにこの項目を送りません。`controls` の中には入れず、独立した項目として指定してください。曲の尺やモデルは自動変更せず、利用可否と消費クレジットはSuno側が決めます。
@@ -74,7 +74,8 @@ curl -X POST http://127.0.0.1:8787/api/songs \
 {
   "description": "Sunriseのボーカルを切り出してローファイのビートにして",
   "reference_audio_ids": ["SOURCE_CLIP_ID"],
-  "controls": {"variety": 2}
+  "controls": {"variety": 2},
+  "idempotency_key": "remix-001"
 }
 ```
 
@@ -98,7 +99,7 @@ curl -X POST http://127.0.0.1:8787/api/uploads/file \
 curl -X POST http://127.0.0.1:8787/api/songs/SOURCE_CLIP_ID/cover \
   -H 'Authorization: Bearer YOUR_KEY' \
   -H 'Content-Type: application/json' \
-  -d '{"style":"Bright future pop", "duration":30, "controls":{"audio_influence":0.7}}'
+  -d '{"style":"Bright future pop", "duration":30, "controls":{"audio_influence":0.7}, "idempotency_key":"cover-001"}'
 ```
 
 `audio_influence` は対応プランのみ利用可能です。Coverは元曲の歌詞を引き継ぎません。ボーカルを残したい場合は `lyrics` や `voice_id` を指定します。
@@ -121,7 +122,7 @@ suno.comへのログインが必要で、生成クレジットは使いません
 {"description":"Boom bap drums", "loop":true, "tempo":90, "key":"Am", "idempotency_key":"drums-001"}
 ```
 
-suno.comのPro以上のプランが必要で、2個の音源を生成し、1個につき1クレジットを使います。`description` は1〜500文字。任意項目は `loop`、整数の `tempo`（1〜300 BPM）、`key`、`title`、`idempotency_key` です。キーは `C#`・`C#m` などシャープ表記を使い、モデルと尺はSunoに任せます。
+suno.comのPro以上のプランが必要で、2個の音源を生成し、1個につき1クレジットを使います。`description`（1〜500文字）と `idempotency_key` が必須です。任意項目は `loop`、整数の `tempo`（1〜300 BPM）、`key`、`title` です。キーは `C#`・`C#m` などシャープ表記を使い、モデルと尺はSunoに任せます。
 
 通常は202で、返却された `clip_ids` をすべて保持して既存の曲情報・待機APIを使います。`?wait=complete` も利用でき、既存の残高チェックと冪等キーの必須化も適用されます。
 
@@ -151,7 +152,7 @@ MIDIのみでも生成でき、`description` は任意です。Simpleモード�
 
 現在のSunoの説明では `two` は10、`twelve` は50クレジットで、成功したテイクごとに課金されます。実行前にモードと費用を確認してください。残高検査と冪等キーの必須化が適用されます。再試行は同じキーを使います。ステム作成の `?wait=` は400になるため、専用のグループ取得APIを使ってください。
 
-MIDI変換は `POST /api/songs/CLIP_ID/midi` に `{}` または空の本文を送り、繰り返し確認します。HTTP 200で、`status` が `processing` なら処理中、`ok` ならMIDIの `url` と `instruments`、`failed` なら変換失敗です。Studio対応のPremierプランが必要で、現在の説明では初回は10クレジット、変換済み曲の再取得と生成型Get Stems由来のステムは無料です。初回の費用と最新条件は `/api/tools` で確認してください。ブリッジは毎回残高を検査します。このツールには冪等キーの入力がなく、Sunoが曲IDごとに結果を再利用するため、`REQUIRE_IDEMPOTENCY_KEY` の対象外です。未完成の曲では `not_ready`（422）を返すので、完成後に再実行してください。
+MIDI変換は `POST /api/songs/CLIP_ID/midi` に `{}` または空の本文を送り、繰り返し確認します。HTTP 200で、`status` が `processing` なら処理中、`ok` ならMIDIの `url` と `instruments`、`failed` なら変換失敗です。Studio対応のPremierプランが必要で、現在の説明では初回は10クレジット、変換済み曲の再取得と生成型Get Stems由来のステムは無料です。初回の費用と最新条件は `/api/tools` で確認してください。ブリッジは毎回残高を検査します。このツールには冪等キーの入力がなく、Sunoが曲IDごとに結果を再利用します。未完成の曲では `not_ready`（422）を返すので、完成後に再実行してください。
 
 ## caption・公開設定の編集
 
@@ -172,7 +173,7 @@ MIDI変換は `POST /api/songs/CLIP_ID/midi` に `{}` または空の本文を�
 ```bash
 curl -sS http://127.0.0.1:8787/api/visuals/images \
   -H 'Authorization: Bearer YOUR_KEY' -H 'Content-Type: application/json' \
-  -d '{"prompt":"夜の街に浮かぶ紙の月","aspect":"16:9","dry_run":true}'
+  -d '{"prompt":"夜の街に浮かぶ紙の月","aspect":"16:9","dry_run":true,"idempotency_key":"paper-moons-quote-001"}'
 
 curl -sS http://127.0.0.1:8787/api/visuals/images \
   -H 'Authorization: Bearer YOUR_KEY' -H 'Content-Type: application/json' \
@@ -183,7 +184,7 @@ curl -sS http://127.0.0.1:8787/api/visuals/wait \
   -d '{"ids":"GENERATION_ID","view":"summary"}'
 ```
 
-`REQUIRE_IDEMPOTENCY_KEY=true` の場合、画像・動画・シーケンス素材の生成と動画の合成にキーが必要です。見積もりはキーなしで取得できます。使用できるモデルとVisualクレジットの残高はSunoが判定します。[SunoのVisualクレジット仕様](https://help.suno.com/en/articles/14661185)
+画像・動画・シーケンス素材の生成（`dry_run: true` の見積もりを含む）、動画の合成、シーケンスの作成・更新には `idempotency_key` が必須です。使用できるモデルとVisualクレジットの残高はSunoが判定します。[SunoのVisualクレジット仕様](https://help.suno.com/en/articles/14661185)
 
 ### 画像・動画のアップロード
 
@@ -250,6 +251,8 @@ MCP添付ファイルの場合は、セッション作成時に `{"file":{"downl
 | `POST`・`DELETE /api/songs/:id/like` | いいね・解除。POSTに `{"dislike":true}` を渡すと低評価 |
 | `GET /api/voices` | `voice_id` に使えるボイスの一覧 |
 | `POST /api/voices/start` | ボイスを作成するsuno.comのURLを取得 |
+| `GET /api/albums` | アルバムの一覧・検索 |
+| `GET /api/albums/:id/songs` | アルバム内の曲の一覧 |
 | `GET`・`POST /api/playlists` | プレイリストの一覧・作成 |
 | `GET`・`POST`・`DELETE /api/playlists/:id/songs` | プレイリスト内の曲の一覧・追加・削除 |
 | `GET`・`POST /api/workspaces` | ワークスペースの一覧・作成 |
@@ -284,7 +287,7 @@ Sunoのツールがリクエストを拒否した場合は、`details` にSuno�
 - **モデルの事前確認:** `model` がこのアカウントで使えない場合は、Sunoに送らず400を返します。クレジットは消費しません。
 - **生成して待つ:** `/api/songs`、`/api/samples`、`/api/speech`、`/api/sounds`、`/cover`、`/mashup`、`/extend` に `?wait=playable` または `?wait=complete` を付けると、作成から待機までを1リクエストで行います。`timeout` は1〜600秒で、既定は300秒です。待機が失敗やタイムアウトになっても、作成済みの `created` と `pending` を202で返します。
 - **楽曲クレジットの残高下限:** `.env` の `MIN_CREDITS_REMAINING` を設定すると、楽曲用の残高がこの値を下回ったときに402を返して生成を止めます。残高を読めない場合は502で拒否します。
-- **冪等キーの必須化:** `REQUIRE_IDEMPOTENCY_KEY=true` にすると、`idempotency_key` のない生成リクエストに400を返します。
+- **冪等キーの必須化:** 生成・結合（`/full-song`）・ステム分離・Visuals生成/合成・シーケンス作成/更新では `idempotency_key` が必須です。未指定時はSunoに送らず400を返します。タイムアウト後の再試行時は同じキーを再送してください。
 - **ダウンロードの確認:** `requires_credit` が返ったら、ユーザーの承認を得てから `"confirm":true` で再度呼びます。ブリッジが自動で `confirm` を付けることはありません。
 
 ## ダウンロードクレジットを使わずに聴く

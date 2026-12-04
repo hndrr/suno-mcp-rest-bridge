@@ -86,7 +86,7 @@ describe("malformed results over the real MCP transport", () => {
   let authDir: string;
 
   const create = async (description: string) => fetch(`${base}/api/songs?wait=complete&timeout=2`, {
-    method: "POST", headers, body: JSON.stringify({ description })
+    method: "POST", headers, body: JSON.stringify({ description, idempotency_key: `key-${description}` })
   });
   const waitAll = async (ids: string[]) => fetch(`${base}/api/songs/wait-all`, {
     method: "POST", headers, body: JSON.stringify({ ids, until: "complete", timeout: 2 })
@@ -138,7 +138,7 @@ describe("malformed results over the real MCP transport", () => {
 
   it("creates and waits for both sound effects over the real MCP transport", async () => {
     const response = await fetch(`${base}/api/sounds?wait=complete`, {
-      method: "POST", headers, body: JSON.stringify({ description: "Rain" })
+      method: "POST", headers, body: JSON.stringify({ description: "Rain", idempotency_key: "rain-1" })
     });
     assert.equal(response.status, 200);
     const body = await response.json() as { created: { clip_ids: string[] }; clips: Array<{ id: string }> };

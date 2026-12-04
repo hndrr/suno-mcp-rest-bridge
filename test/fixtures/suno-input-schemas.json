@@ -1,6 +1,6 @@
 {
   "endpoint": "https://api.suno.com/mcp",
-  "retrieved_at": "2026-11-24T00:01:02.964Z",
+  "retrieved_at": "2026-12-04T00:00:57.830Z",
   "tools": [
     {
       "name": "account-me",
@@ -24,6 +24,52 @@
         "type": "object",
         "properties": {},
         "additionalProperties": false
+      }
+    },
+    {
+      "name": "albums-list",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "albums-list-clips",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
       }
     },
     {
@@ -118,7 +164,8 @@
           }
         },
         "required": [
-          "id"
+          "id",
+          "idempotency_key"
         ],
         "type": "object"
       }
@@ -228,6 +275,9 @@
             "type": "string"
           }
         },
+        "required": [
+          "idempotency_key"
+        ],
         "type": "object"
       }
     },
@@ -368,6 +418,7 @@
         },
         "required": [
           "id",
+          "idempotency_key",
           "continue_at"
         ],
         "type": "object"
@@ -376,7 +427,7 @@
     {
       "name": "audio-full-song",
       "inputSchema": {
-        "type": "object",
+        "additionalProperties": false,
         "properties": {
           "id": {
             "type": "string"
@@ -389,9 +440,10 @@
           }
         },
         "required": [
-          "id"
+          "id",
+          "idempotency_key"
         ],
-        "additionalProperties": false
+        "type": "object"
       }
     },
     {
@@ -541,6 +593,7 @@
         },
         "required": [
           "id",
+          "idempotency_key",
           "additional_audio_id"
         ],
         "type": "object"
@@ -622,6 +675,7 @@
         },
         "required": [
           "id",
+          "idempotency_key",
           "mode"
         ],
         "type": "object"
@@ -834,6 +888,7 @@
           }
         },
         "required": [
+          "idempotency_key",
           "prompt"
         ],
         "type": "object"
@@ -1214,7 +1269,6 @@
                 },
                 "duration_s": {
                   "exclusiveMinimum": 0,
-                  "maximum": 15,
                   "type": "number"
                 },
                 "notes": {
@@ -1250,6 +1304,7 @@
           }
         },
         "required": [
+          "idempotency_key",
           "shots"
         ],
         "type": "object"
@@ -1346,6 +1401,7 @@
         },
         "required": [
           "id",
+          "idempotency_key",
           "step",
           "shots"
         ],
@@ -1564,7 +1620,8 @@
           }
         },
         "required": [
-          "id"
+          "id",
+          "idempotency_key"
         ],
         "type": "object"
       }
@@ -1629,6 +1686,7 @@
           }
         },
         "required": [
+          "idempotency_key",
           "description"
         ],
         "type": "object"
@@ -1637,7 +1695,7 @@
     {
       "name": "speech-create",
       "inputSchema": {
-        "type": "object",
+        "additionalProperties": false,
         "properties": {
           "backing_music": {
             "default": false,
@@ -1694,7 +1752,10 @@
             "type": "string"
           }
         },
-        "additionalProperties": false
+        "required": [
+          "idempotency_key"
+        ],
+        "type": "object"
       }
     },
     {
@@ -1718,7 +1779,6 @@
                 },
                 "duration_s": {
                   "exclusiveMinimum": 0,
-                  "maximum": 60,
                   "type": "number"
                 },
                 "trim_end_s": {
@@ -1757,6 +1817,7 @@
           }
         },
         "required": [
+          "idempotency_key",
           "song_id",
           "clips"
         ],
@@ -1776,12 +1837,13 @@
             ],
             "type": "string"
           },
+          "continues_asset_id": {
+            "type": "string"
+          },
           "dry_run": {
             "type": "boolean"
           },
           "duration_s": {
-            "maximum": 15,
-            "minimum": 5,
             "type": "integer"
           },
           "first_frame_asset_id": {
@@ -1823,6 +1885,7 @@
           }
         },
         "required": [
+          "idempotency_key",
           "prompt"
         ],
         "type": "object"
