@@ -331,13 +331,13 @@ export const customModelsQuerySchema = z.object({
 }).strict();
 
 export const albumsQuerySchema = z.object({
-  cursor: libraryFields.cursor,
+  cursor: z.string().optional(),
   limit: libraryFields.limit,
-  query: z.string().min(1).max(200).optional()
+  query: z.string().max(200).optional()
 }).strict();
 
 export const albumClipsQuerySchema = z.object({
-  cursor: libraryFields.cursor,
+  cursor: z.string().optional(),
   limit: libraryFields.limit
 }).strict();
 

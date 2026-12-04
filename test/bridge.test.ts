@@ -155,11 +155,11 @@ describe("authentication and generated samples", () => {
   it("rejects clip_count on every generation route before calling Suno", async () => {
     const { post, calls } = harness();
     const requests: Array<[string, Record<string, unknown>]> = [
-      ["/api/songs", { description: "bright pop" }],
-      ["/api/samples", { instrumental: true }],
-      ["/api/songs/source/cover", {}],
-      ["/api/songs/source/mashup", { additional_audio_id: "second" }],
-      ["/api/songs/source/extend", { continue_at: 1 }]
+      ["/api/songs", { description: "bright pop", idempotency_key: "clip-1" }],
+      ["/api/samples", { instrumental: true, idempotency_key: "clip-2" }],
+      ["/api/songs/source/cover", { idempotency_key: "clip-3" }],
+      ["/api/songs/source/mashup", { additional_audio_id: "second", idempotency_key: "clip-4" }],
+      ["/api/songs/source/extend", { continue_at: 1, idempotency_key: "clip-5" }]
     ];
     for (const [path, body] of requests) {
       for (const clip_count of [1, 2]) {
@@ -228,8 +228,8 @@ describe("Max Mode", () => {
 
   it("keeps Max Mode unavailable on tools whose schemas do not accept it", async () => {
     const { post, calls } = harness();
-    assert.equal((await post("/api/speech", { script: "hello", max_mode: true })).status, 400);
-    assert.equal((await post("/api/songs/source/full-song", { max_mode: true })).status, 400);
+    assert.equal((await post("/api/speech", { script: "hello", max_mode: true, idempotency_key: "max-bad-1" })).status, 400);
+    assert.equal((await post("/api/songs/source/full-song", { max_mode: true, idempotency_key: "max-bad-2" })).status, 400);
     assert.equal(calls.length, 0);
   });
 });
@@ -306,7 +306,7 @@ describe("additional generation controls", () => {
         assert.equal((await post(path, { ...body, controls: { variety } })).status, 400, path);
       }
     }
-    assert.equal((await post("/api/speech", { script: "hello", controls: { variety: 1 } })).status, 400);
+    assert.equal((await post("/api/speech", { script: "hello", controls: { variety: 1 }, idempotency_key: "var-bad" })).status, 400);
     assert.equal(calls.length, 0);
   });
 
@@ -331,7 +331,7 @@ describe("additional generation controls", () => {
       { description: "Remix it", reference_audio_ids: ["source"], negative_style: "rock" }
     ];
     for (const path of ["/api/songs", "/api/samples"]) {
-      for (const body of requests) assert.equal((await post(path, body)).status, 400, JSON.stringify(body));
+      for (const body of requests) assert.equal((await post(path, { ...body, idempotency_key: "ref-bad" })).status, 400, JSON.stringify(body));
     }
     assert.equal(calls.length, 0);
   });
@@ -342,7 +342,7 @@ describe("additional generation controls", () => {
       "source", [1], [""], [" "], ["same", "same"], [" same ", "same"],
       Array.from({ length: 11 }, (_, i) => `source-${i}`)
     ]) {
-      assert.equal((await post("/api/songs", { description: "Remix it", reference_audio_ids })).status, 400);
+      assert.equal((await post("/api/songs", { description: "Remix it", reference_audio_ids, idempotency_key: "ref-list-bad" })).status, 400);
     }
     assert.equal(calls.length, 0);
     assert.equal((await post("/api/songs", { description: "Create a song", reference_audio_ids: [], idempotency_key: "ref-0" })).status, 202);
@@ -445,12 +445,12 @@ describe("sound effects and loops", () => {
   it("validates sound-specific inputs before spending credits", async () => {
     const { post, calls } = harness();
     const requests = [
-      {}, { description: " " }, { description: "a".repeat(501) },
-      ...[0, 301, 1.5, "120"].map((tempo) => ({ description: "Drums", tempo })),
-      { description: "Drums", loop: "true" }, { description: "Drums", key: "Db" },
-      { description: "Drums", title: "a".repeat(257) }, { description: "Drums", duration: 15 },
-      { description: "Drums", model: "v6" }, { description: "Drums", max_mode: true },
-      { description: "Drums", controls: { variety: 1 } }, { description: "Drums", idempotency_key: " " }
+      { idempotency_key: "snd-1" }, { description: " ", idempotency_key: "snd-2" }, { description: "a".repeat(501), idempotency_key: "snd-3" },
+      ...[0, 301, 1.5, "120"].map((tempo) => ({ description: "Drums", tempo, idempotency_key: `snd-t-${tempo}` })),
+      { description: "Drums", loop: "true", idempotency_key: "snd-4" }, { description: "Drums", key: "Db", idempotency_key: "snd-5" },
+      { description: "Drums", title: "a".repeat(257), idempotency_key: "snd-6" }, { description: "Drums", duration: 15, idempotency_key: "snd-7" },
+      { description: "Drums", model: "v6", idempotency_key: "snd-8" }, { description: "Drums", max_mode: true, idempotency_key: "snd-9" },
+      { description: "Drums", controls: { variety: 1 }, idempotency_key: "snd-10" }, { description: "Drums", idempotency_key: " " }
     ];
     for (const body of requests) assert.equal((await post("/api/sounds", body)).status, 400, JSON.stringify(body));
     assert.equal(calls.length, 0);
@@ -529,7 +529,7 @@ describe("songs from MIDI scores", () => {
       { midi_upload_id: "score", reference_audio_ids: Array.from({ length: 10 }, (_, i) => `source-${i}`) }
     ];
     for (const path of ["/api/songs", "/api/samples"]) {
-      for (const body of bodies) assert.equal((await post(path, body)).status, 400, JSON.stringify(body));
+      for (const body of bodies) assert.equal((await post(path, { ...body, idempotency_key: "midi-bad" })).status, 400, JSON.stringify(body));
     }
     for (const [path, body] of [
       ["/api/songs/source/cover", {}],
@@ -538,7 +538,7 @@ describe("songs from MIDI scores", () => {
       ["/api/speech", { script: "hello" }],
       ["/api/sounds", { description: "drums" }]
     ] as const) {
-      assert.equal((await post(path, { ...body, midi_upload_id: "score" })).status, 400, path);
+      assert.equal((await post(path, { ...body, midi_upload_id: "score", idempotency_key: "midi-bad-route" })).status, 400, path);
     }
     assert.equal(calls.length, 0);
   });
@@ -677,11 +677,14 @@ describe("stem separation and MIDI transcription", () => {
 
   it("rejects invalid modes, IDs, transcription bodies and unsupported waiting before a charge", async () => {
     const { post, get, calls } = harness();
-    for (const body of [{}, { mode: "four" }, { mode: 2 }, { mode: "two", idempotency_key: " " }, { mode: "two", id: "other" }]) {
+    for (const body of [
+      { idempotency_key: "stem-1" }, { mode: "four", idempotency_key: "stem-2" }, { mode: 2, idempotency_key: "stem-3" },
+      { mode: "two", idempotency_key: " " }, { mode: "two", id: "other", idempotency_key: "stem-4" }
+    ]) {
       assert.equal((await post("/api/songs/song/stems", body)).status, 400);
     }
-    assert.equal((await post("/api/songs/song/stems?wait=complete", { mode: "two" })).status, 400);
-    assert.equal((await post("/api/songs/%20/stems", { mode: "two" })).status, 400);
+    assert.equal((await post("/api/songs/song/stems?wait=complete", { mode: "two", idempotency_key: "stem-wait" })).status, 400);
+    assert.equal((await post("/api/songs/%20/stems", { mode: "two", idempotency_key: "stem-id" })).status, 400);
     assert.equal((await get("/api/songs/song/stems/%20")).status, 400);
     assert.equal((await get("/api/songs/%20/stems/group")).status, 400);
     for (const body of [{ id: "other" }, { confirm: true }, { idempotency_key: "midi-1" }]) {
@@ -1019,7 +1022,9 @@ describe("account, library and voice tools", () => {
       ["GET", "/api/voices?collection=loved&limit=100&query=warm", undefined, "voices-list", { collection: "loved", limit: 100, query: "warm" }, 200],
       ["POST", "/api/voices/start", undefined, "voices-start", {}, 200],
       ["GET", "/api/albums?limit=5&query=debut&cursor=next", undefined, "albums-list", { limit: 5, query: "debut", cursor: "next" }, 200],
+      ["GET", "/api/albums?query=&cursor=", undefined, "albums-list", { query: "", cursor: "" }, 200],
       ["GET", "/api/albums/alb-1/songs?limit=5&cursor=next", undefined, "albums-list-clips", { id: "alb-1", limit: 5, cursor: "next" }, 200],
+      ["GET", "/api/albums/alb-1/songs?cursor=", undefined, "albums-list-clips", { id: "alb-1", cursor: "" }, 200],
       ["GET", "/api/playlists?limit=5&query=mix", undefined, "playlists-list", { limit: 5, query: "mix" }, 200],
       ["POST", "/api/playlists", { name: "Mix", visibility: "public" }, "playlists-create", { name: "Mix", visibility: "public" }, 201],
       ["GET", "/api/playlists/p/songs?limit=5", undefined, "playlists-list-clips", { id: "p", limit: 5 }, 200],
@@ -1048,13 +1053,13 @@ describe("account, library and voice tools", () => {
   it("rejects invalid requests before calling Suno", async () => {
     const { send, calls } = harness();
     const invalid: Array<[string, string, unknown]> = [
-      ["POST", "/api/speech", {}],
-      ["POST", "/api/speech", { script: "a", prompt: "b" }],
-      ["POST", "/api/speech", { prompt: "a", style: "calm" }],
-      ["POST", "/api/speech", { prompt: "a", negative_style: "loud" }],
-      ["POST", "/api/speech", { prompt: "a".repeat(2888), backing_music: true }],
-      ["POST", "/api/speech", { script: "a", duration_strict: true }],
-      ["POST", "/api/speech", { script: "a", model: "v6" }],
+      ["POST", "/api/speech", { idempotency_key: "sp-1" }],
+      ["POST", "/api/speech", { script: "a", prompt: "b", idempotency_key: "sp-2" }],
+      ["POST", "/api/speech", { prompt: "a", style: "calm", idempotency_key: "sp-3" }],
+      ["POST", "/api/speech", { prompt: "a", negative_style: "loud", idempotency_key: "sp-4" }],
+      ["POST", "/api/speech", { prompt: "a".repeat(2888), backing_music: true, idempotency_key: "sp-5" }],
+      ["POST", "/api/speech", { script: "a", duration_strict: true, idempotency_key: "sp-6" }],
+      ["POST", "/api/speech", { script: "a", model: "v6", idempotency_key: "sp-7" }],
       ["PATCH", "/api/songs/a", {}],
       ["POST", "/api/songs/a/download", { format: "flac" }],
       ["GET", "/api/voices?limit=101", undefined],
@@ -1529,7 +1534,7 @@ describe("generating and waiting in one request", () => {
   it("rejects an invalid wait query before spending credits", async () => {
     const { post, calls } = harness();
     for (const query of ["wait=done", "timeout=10", "wait=complete&timeout=0", "wait=complete&timeout=601", "wiat=complete"]) {
-      assert.equal((await post(`/api/songs?${query}`, { instrumental: true })).status, 400, query);
+      assert.equal((await post(`/api/songs?${query}`, { instrumental: true, idempotency_key: "wait-bad" })).status, 400, query);
     }
     assert.equal(calls.length, 0);
   });
