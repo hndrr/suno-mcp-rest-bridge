@@ -1,6 +1,6 @@
 {
   "endpoint": "https://api.suno.com/mcp",
-  "retrieved_at": "2026-12-04T00:00:57.830Z",
+  "retrieved_at": "2026-12-07T00:01:05.475Z",
   "tools": [
     {
       "name": "account-me",
@@ -737,7 +737,7 @@
     {
       "name": "audio-upload-create",
       "inputSchema": {
-        "type": "object",
+        "additionalProperties": false,
         "properties": {
           "file": {
             "properties": {
@@ -760,12 +760,38 @@
             ],
             "type": "object"
           },
+          "files": {
+            "items": {
+              "properties": {
+                "download_url": {
+                  "type": "string"
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "file_name": {
+                  "type": "string"
+                },
+                "mime_type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "download_url",
+                "file_id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
+          },
           "title": {
             "maxLength": 256,
             "type": "string"
           }
         },
-        "additionalProperties": false
+        "type": "object"
       }
     },
     {
@@ -2056,6 +2082,32 @@
               "file_id"
             ],
             "type": "object"
+          },
+          "files": {
+            "items": {
+              "properties": {
+                "download_url": {
+                  "type": "string"
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "file_name": {
+                  "type": "string"
+                },
+                "mime_type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "download_url",
+                "file_id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
           }
         },
         "type": "object"
