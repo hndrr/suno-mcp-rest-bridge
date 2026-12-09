@@ -523,10 +523,10 @@ export function createApp({
     }))
   );
 
-  // Without a file this returns signed URLs; an attached file starts processing immediately.
+  // Without attachments this returns signed URLs; attached files start processing immediately.
   app.post("/api/uploads/sessions", async (c) => {
     const args = parse(uploadCreateSchema, await jsonBody(c, true));
-    return c.json(await callTool("audio-upload-create", args), args.file ? 202 : 201);
+    return c.json(await callTool("audio-upload-create", args), args.file || args.files ? 202 : 201);
   });
   app.post("/api/uploads/:id/complete", async (c) =>
     c.json(await callTool("audio-upload-complete", {
@@ -666,7 +666,7 @@ export function createApp({
   );
   app.post("/api/visuals/uploads/sessions", async (c) => {
     const args = parse(visualUploadCreateSchema, await jsonBody(c, true));
-    return c.json(await tools.callTool("visuals-upload-create", args), args.file ? 202 : 201);
+    return c.json(await tools.callTool("visuals-upload-create", args), args.file || args.files ? 202 : 201);
   });
   app.post("/api/visuals/uploads/:id/complete", async (c) => {
     parse(emptyBodySchema, await jsonBody(c, true));

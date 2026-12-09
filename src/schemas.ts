@@ -186,9 +186,11 @@ const attachmentSchema = z.object({
   file_name: z.string().optional(),
   mime_type: z.string().optional()
 }).loose();
+const attachmentsSchema = z.array(attachmentSchema).min(1).max(10);
 
 export const uploadCreateSchema = uploadSessionSchema.extend({
-  file: attachmentSchema.optional()
+  file: attachmentSchema.optional(),
+  files: attachmentsSchema.optional()
 });
 
 export const midiUploadCreateSchema = z.object({ file: attachmentSchema.optional() }).strict();
@@ -381,6 +383,8 @@ export const updateWorkspaceClipsSchema = z.object({
 });
 
 const visualAspect = z.enum(["1:1", "9:16", "16:9"]);
+// Video tools accept wider and narrower frames than image and sequence tools.
+const videoAspect = z.enum(["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]);
 const visualView = z.enum(["full", "summary"]);
 const queryBoolean = z.enum(["true", "false"]).transform((value) => value === "true");
 
@@ -425,18 +429,22 @@ export const createImageSchema = z.object(visualPromptFields).strict();
 
 export const createVideoSchema = z.object({
   ...visualPromptFields,
+  aspect: videoAspect.optional(),
   continues_asset_id: z.string().optional(),
   duration_s: z.number().int().optional(),
   first_frame_asset_id: z.string().optional(),
   last_frame_asset_id: z.string().optional(),
   lip_sync: z.boolean().optional(),
+  reference_asset_ids: z.array(z.string()).max(9).refine((ids) => new Set(ids).size === ids.length, {
+    message: "reference_asset_ids must be unique"
+  }).optional(),
   resolution: z.string().optional(),
   song_id: z.string().optional(),
   song_start_s: z.number().min(0).optional()
 }).strict();
 
 export const assembleVideoSchema = z.object({
-  aspect: visualAspect.optional(),
+  aspect: videoAspect.optional(),
   clips: z.array(z.looseObject({
     asset_id: z.string(),
     duration_s: z.number().positive().optional(),
@@ -547,7 +555,8 @@ export const visualUploadCreateSchema = z.object({
     "video/mp4", "video/quicktime", "video/webm", "video/x-msvideo",
     "video/x-matroska", "video/x-ms-wmv"
   ]).optional(),
-  file: attachmentSchema.optional()
+  file: attachmentSchema.optional(),
+  files: attachmentsSchema.optional()
 }).strict();
 
 export type CreateSongInput = z.infer<typeof createSongSchema>;
