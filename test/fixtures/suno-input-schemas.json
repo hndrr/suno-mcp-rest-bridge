@@ -1,6 +1,6 @@
 {
   "endpoint": "https://api.suno.com/mcp",
-  "retrieved_at": "2026-12-07T00:01:05.475Z",
+  "retrieved_at": "2026-12-09T00:00:56.306Z",
   "tools": [
     {
       "name": "account-me",
@@ -1791,9 +1791,12 @@
         "properties": {
           "aspect": {
             "enum": [
+              "21:9",
+              "16:9",
+              "4:3",
               "1:1",
-              "9:16",
-              "16:9"
+              "3:4",
+              "9:16"
             ],
             "type": "string"
           },
@@ -1857,9 +1860,12 @@
         "properties": {
           "aspect": {
             "enum": [
+              "21:9",
+              "16:9",
+              "4:3",
               "1:1",
-              "9:16",
-              "16:9"
+              "3:4",
+              "9:16"
             ],
             "type": "string"
           },
@@ -1892,6 +1898,14 @@
           },
           "prompt": {
             "type": "string"
+          },
+          "reference_asset_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 9,
+            "type": "array",
+            "uniqueItems": true
           },
           "resolution": {
             "type": "string"
