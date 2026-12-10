@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": "^22.24.0 || ^24.24.0 || ^26.15.0"
   },
   "scripts": {
     "auth": "node --env-file=.env --import=tsx src/auth.ts",
