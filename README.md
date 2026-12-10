@@ -4,7 +4,7 @@ An **unofficial, single-account local** REST adapter for Suno's **official MCP**
 
 The bridge also supports custom music models and Suno Visuals for images, videos, characters and sequences.
 
-- **Node.js 22+**, TypeScript, Hono, maintained MCP TypeScript SDK v2 (`@modelcontextprotocol/client`)
+- Node.js, TypeScript, Hono, maintained MCP TypeScript SDK v2 (`@modelcontextprotocol/client`)
 - `mcp-remote` handles Suno's browser-based OAuth; tokens are **not** the bridge's `API_KEY`
 - Your linked Suno account and **Suno credits** are used; this is not the separate Suno Platform REST API
 - Generated clip counts follow Suno's defaults. The current MCP schema does **not** expose `clip_count`; the bridge rejects that removed argument
@@ -17,6 +17,8 @@ Remove `clip_count` from existing requests: it now returns HTTP 400 with migrati
 Suno tool refusals used to return HTTP 502 in every case. They now return 4xx for the codes listed under [REST endpoints](#rest-endpoints), so update any client that treats only 502 as a Suno error.
 
 ## Setup
+
+Use Node.js 22.x (22.24.0+), 24.x (24.24.0+) or 26.x (26.15.0+). For an existing installation, update Node.js on the host and restart the bridge. Run `node --version` in the shell that starts it to verify the update.
 
 ```bash
 npm install
