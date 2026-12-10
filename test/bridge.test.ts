@@ -925,6 +925,25 @@ describe("reference audio uploads", () => {
     assert.deepEqual(calls, [{ name: "audio-upload-create", args: { file } }]);
   });
 
+  it("forwards up to ten attached files and returns HTTP 202", async () => {
+    const { post, calls } = harness();
+    const files = Array.from({ length: 10 }, (_, i) => ({
+      download_url: `https://files.example.net/take-${i}.wav`, file_id: `attachment-${i}`, file_name: `take-${i}.wav`, mime_type: "audio/wav"
+    }));
+    const body = { title: "Takes", files };
+    assert.equal((await post("/api/uploads/sessions", body)).status, 202);
+    assert.deepEqual(calls, [{ name: "audio-upload-create", args: body }]);
+  });
+
+  it("rejects empty, oversized or incomplete attachment lists before calling Suno", async () => {
+    const { post, calls } = harness();
+    const file = { download_url: "https://files.example.net/audio.wav", file_id: "attachment" };
+    for (const files of [[], Array(11).fill(file), [{ download_url: file.download_url }], [{ ...file, file_id: 7 }], file]) {
+      assert.equal((await post("/api/uploads/sessions", { files })).status, 400, JSON.stringify(files));
+    }
+    assert.equal(calls.length, 0);
+  });
+
   it("rejects oversized uploads before touching Suno", async () => {
     const { app, calls, url, auth } = harness({ maxUploadBytes: 1024 });
     const form = new FormData();
@@ -1204,6 +1223,11 @@ describe("custom models and Visuals routes", () => {
   const generateShots = { step: "clips", shots: [{ shot_id: "shot-1", prompt: "Moving lights" }] };
   const consent = { decisions: [{ consent_key: "visual_upload", version: 1, outcome: "accepted" }] };
   const upload = { bytes: 1024, content_type: "image/png" };
+  const attachments = [
+    { download_url: "https://files.example.net/a.png", file_id: "attachment-a", mime_type: "image/png" },
+    { download_url: "https://files.example.net/b.mp4", file_id: "attachment-b", file_name: "b.mp4" }
+  ];
+  const referenceIds = Array.from({ length: 9 }, (_, i) => `ref-${i}`);
   const routes: Array<{
     method: "GET" | "POST" | "PATCH";
     path: string;
@@ -1238,6 +1262,14 @@ describe("custom models and Visuals routes", () => {
       body: { prompt: "Paper moons", duration_s: 20, song_id: "song-1", lip_sync: false, first_frame_asset_id: "a-1", continues_asset_id: "a-0", idempotency_key: "vid-1" }
     },
     {
+      method: "POST", path: "/api/visuals/videos", name: "video-create", status: 202,
+      body: { prompt: "Paper moons", aspect: "21:9", reference_asset_ids: referenceIds, idempotency_key: "vid-wide" }
+    },
+    {
+      method: "POST", path: "/api/visuals/videos/assemble", name: "video-assemble", status: 202,
+      body: { song_id: "song-1", aspect: "4:3", clips: [{ asset_id: "a-1" }], idempotency_key: "asm-4x3" }
+    },
+    {
       method: "POST", path: "/api/visuals/videos/assemble", name: "video-assemble", status: 202,
       body: { song_id: "song-1", clips: [{ asset_id: "a-1", duration_s: 90, trim_start_s: 0.5, trim_end_s: 2.5 }], lyrics: false, idempotency_key: "asm-1" }
     },
@@ -1268,6 +1300,7 @@ describe("custom models and Visuals routes", () => {
     { method: "POST", path: "/api/visuals/sequences/seq-1/export", name: "sequence-export", status: 202, args: { id: "seq-1" } },
     { method: "POST", path: "/api/visuals/uploads/consent", name: "visuals-upload-consent", body: consent },
     { method: "POST", path: "/api/visuals/uploads/sessions", name: "visuals-upload-create", body: upload, status: 201 },
+    { method: "POST", path: "/api/visuals/uploads/sessions", name: "visuals-upload-create", body: { files: attachments }, status: 202 },
     { method: "POST", path: "/api/visuals/uploads/upload-1/complete", name: "visuals-upload-complete", status: 202, args: { id: "upload-1" } }
   ];
 
@@ -1310,6 +1343,15 @@ describe("custom models and Visuals routes", () => {
       ["POST", "/api/visuals/images", { aspect: "1:1", idempotency_key: "img-bad" }],
       ["POST", "/api/visuals/videos", { prompt: "Moons", duration_s: 4.5, idempotency_key: "vid-bad" }],
       ["POST", "/api/visuals/videos", { prompt: "Moons", continues_asset_id: 123, idempotency_key: "vid-bad-2" }],
+      ["POST", "/api/visuals/videos", { prompt: "Moons", aspect: "2:1", idempotency_key: "vid-bad-3" }],
+      ["POST", "/api/visuals/videos", { prompt: "Moons", reference_asset_ids: [...referenceIds, "ref-9"], idempotency_key: "vid-bad-4" }],
+      ["POST", "/api/visuals/videos", { prompt: "Moons", reference_asset_ids: ["ref-0", "ref-0"], idempotency_key: "vid-bad-5" }],
+      ["POST", "/api/visuals/videos", { prompt: "Moons", reference_asset_ids: [1], idempotency_key: "vid-bad-6" }],
+      ["POST", "/api/visuals/videos/assemble", { song_id: "s", aspect: "2:1", clips: [{ asset_id: "a" }], idempotency_key: "asm-bad-3" }],
+      // Image and sequence tools still accept only the original three aspects.
+      ["POST", "/api/visuals/images", { prompt: "Moons", aspect: "21:9", idempotency_key: "img-bad-2" }],
+      ["POST", "/api/visuals/sequences", { aspect: "4:3", shots: [{ duration_s: 1 }], idempotency_key: "seq-bad-4" }],
+      ["POST", "/api/visuals/sequences/s/generate", { ...generateShots, aspect: "3:4", idempotency_key: "gen-bad-3" }],
       ["POST", "/api/visuals/videos/assemble", { song_id: "s", clips: [{ asset_id: "a", duration_s: 0 }], idempotency_key: "asm-bad-1" }],
       ["POST", "/api/visuals/videos/assemble", { song_id: "s", clips: Array(41).fill({ asset_id: "a" }), idempotency_key: "asm-bad-2" }],
       ["POST", "/api/visuals/sequences", { shots: [{ duration_s: 0 }], idempotency_key: "seq-bad-1" }],
@@ -1323,7 +1365,10 @@ describe("custom models and Visuals routes", () => {
       ["POST", "/api/visuals/uploads/consent", { decisions: [{ consent_key: "visual_upload", version: 1 }] }],
       ["POST", "/api/visuals/uploads/sessions", { bytes: 0, content_type: "image/png" }],
       ["POST", "/api/visuals/uploads/sessions", { bytes: 1024, content_type: "audio/wav" }],
-      ["POST", "/api/visuals/uploads/sessions", { file: { download_url: "https://example.net/attachment" } }]
+      ["POST", "/api/visuals/uploads/sessions", { file: { download_url: "https://example.net/attachment" } }],
+      ["POST", "/api/visuals/uploads/sessions", { files: [] }],
+      ["POST", "/api/visuals/uploads/sessions", { files: Array(11).fill(attachments[0]) }],
+      ["POST", "/api/visuals/uploads/sessions", { files: [{ download_url: "https://example.net/attachment" }] }]
     ];
     for (const [method, path, body] of invalid) {
       assert.equal((await send(method, path, body)).status, 400, `${method} ${path}`);

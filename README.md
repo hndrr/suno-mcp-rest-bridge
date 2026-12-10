@@ -86,7 +86,7 @@ export API_KEY=YOUR_LOCAL_API_KEY
 | GET, POST | `/api/workspaces` | `workspaces-list`, `workspaces-create` | List or create workspaces |
 | PATCH | `/api/workspaces/:id/songs` | `workspaces-update-clips` | Move songs with `add` and `remove`; check `skipped` in the response |
 | POST | `/api/uploads/file` | upload create + HTTPS PUT + upload complete | Upload one multipart `file` in a request |
-| POST | `/api/uploads/sessions` | `audio-upload-create` | Start an upload session, or process an attached `file` |
+| POST | `/api/uploads/sessions` | `audio-upload-create` | Start an upload session, or process an attached `file` or `files` |
 | POST | `/api/uploads/:id/complete` | `audio-upload-complete` | Finalize a manual upload |
 | POST | `/api/midi/uploads/sessions` | `midi-upload-create` | Start a signed multipart POST upload, or finish an attached MIDI file |
 | POST | `/api/midi/uploads/:id/complete` | `midi-upload-complete` | Validate a manually uploaded MIDI score |
@@ -226,7 +226,7 @@ You can also open `upload_page_url` in your browser instead of doing step 2 with
 
 ### Attached-file metadata
 
-If your client already has an attachment's download URL and file ID, `POST /api/uploads/sessions` also accepts `file: {"download_url":"https://files.example.net/reference.wav","file_id":"ATTACHMENT_ID"}` with optional `file_name` and `mime_type` inside `file`, plus an optional top-level `title`. The bridge checks attachment field types and preserves additional provider metadata; Suno validates whether the attachment can actually be retrieved. Suno retrieves the attachment directly and the bridge returns the processing clip with HTTP 202; no separate PUT or completion call is needed. Without `file`, the endpoint returns a session with HTTP 201 as above. Use actual attachment metadata, and keep its download URL private. Local files can continue to use `/api/uploads/file`.
+If your client already has an attachment's download URL and file ID, `POST /api/uploads/sessions` also accepts `file: {"download_url":"https://files.example.net/reference.wav","file_id":"ATTACHMENT_ID"}` with optional `file_name` and `mime_type` inside `file`, plus an optional top-level `title`. The bridge checks attachment field types and preserves additional provider metadata; Suno validates whether the attachment can actually be retrieved. Suno retrieves the attachment directly and the bridge returns the processing clip with HTTP 202; no separate PUT or completion call is needed. To attach several files at once, send `files` instead: an array of 1–10 objects of the same shape. It also returns HTTP 202. Without `file` or `files`, the endpoint returns a session with HTTP 201 as above. Use actual attachment metadata, and keep its download URL private. Local files can continue to use `/api/uploads/file`.
 
 ## 3. Cover the reference
 
@@ -453,6 +453,8 @@ curl -sS "$BASE/api/visuals/wait" \
   -d '{"ids":"GENERATION_ID","view":"summary"}'
 ```
 
+Video creation and assembly accept `aspect` values `21:9`, `16:9`, `4:3`, `1:1`, `3:4` and `9:16`; image creation and sequences accept only `1:1`, `9:16` and `16:9`. Video creation also accepts `reference_asset_ids`, up to nine distinct asset ID strings.
+
 Suno requires `idempotency_key` on image/video/sequence generation (including `dry_run: true` quotes), video assembly, and sequence creation/updates. Suno validates the selected Visual model and handles the separate [Visual credit balance](https://help.suno.com/en/articles/14661185).
 
 ### Upload an image or video
@@ -461,7 +463,7 @@ Suno requires `idempotency_key` on image/video/sequence generation (including `d
 2. Send the file size in bytes and media type to `POST /api/visuals/uploads/sessions`, for example `{"bytes":1024,"content_type":"image/png"}` for a 1024-byte PNG.
 3. Follow the returned signed upload instructions to transfer the bytes directly to storage. Then call `POST /api/visuals/uploads/UPLOAD_ID/complete` using the returned session ID.
 
-For an MCP attachment, send `{"file":{"download_url":"ATTACHMENT_URL","file_id":"ATTACHMENT_ID"}}` to the sessions endpoint. Suno handles the attachment transfer and the bridge returns HTTP 202 with Suno's result.
+For an MCP attachment, send `{"file":{"download_url":"ATTACHMENT_URL","file_id":"ATTACHMENT_ID"}}` to the sessions endpoint, or `files` with an array of 1–10 such objects. Suno handles the attachment transfer and the bridge returns HTTP 202 with Suno's result.
 
 ## Important limitations and security
 

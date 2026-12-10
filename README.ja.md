@@ -91,7 +91,7 @@ curl -X POST http://127.0.0.1:8787/api/uploads/file \
 
 処理結果の `clip_id` を取得し、`GET /api/songs/{clip_id}` で `status=complete` になるまで確認します。`MAX_UPLOAD_MB=32` がブリッジの初期上限です。大きい音源は `POST /api/uploads/sessions` で署名付きURLを取得し、直接PUTしてから `POST /api/uploads/{session_id}/complete` します。
 
-チャット添付のメタデータがある場合、`POST /api/uploads/sessions` に `file: {"download_url":"https://files.example.net/reference.wav","file_id":"ATTACHMENT_ID"}` も指定できます。`file_name` と `mime_type` は `file` 内の任意項目です。ブリッジはフィールドの型を検査し、添付元の追加メタデータも保持して転送します。実際に取得できる添付かどうかはSunoが検証します。Sunoが直接取得して処理中の曲を返すため、この場合はHTTP 202となり、追加のPUT・完了通知は不要です。`file` なしの従来のセッション作成はHTTP 201です。添付URLは実際のものを使い、非公開にしてください。
+チャット添付のメタデータがある場合、`POST /api/uploads/sessions` に `file: {"download_url":"https://files.example.net/reference.wav","file_id":"ATTACHMENT_ID"}` も指定できます。`file_name` と `mime_type` は `file` 内の任意項目です。ブリッジはフィールドの型を検査し、添付元の追加メタデータも保持して転送します。実際に取得できる添付かどうかはSunoが検証します。Sunoが直接取得して処理中の曲を返すため、この場合はHTTP 202となり、追加のPUT・完了通知は不要です。複数の添付をまとめて送る場合は、同じ形式のオブジェクトを1〜10件並べた配列を `files` に指定します。この場合もHTTP 202です。`file`・`files` のどちらもないセッション作成はHTTP 201です。添付URLは実際のものを使い、非公開にしてください。
 
 ## 参照音源からCover（30秒）
 
@@ -184,6 +184,8 @@ curl -sS http://127.0.0.1:8787/api/visuals/wait \
   -d '{"ids":"GENERATION_ID","view":"summary"}'
 ```
 
+動画の生成と合成では、`aspect` に `21:9`・`16:9`・`4:3`・`1:1`・`3:4`・`9:16` を指定できます。画像とシーケンスで使えるのは `1:1`・`9:16`・`16:9` だけです。動画の生成では、参照する素材IDを `reference_asset_ids` に重複なく最大9件まで指定できます。
+
 画像・動画・シーケンス素材の生成（`dry_run: true` の見積もりを含む）、動画の合成、シーケンスの作成・更新には `idempotency_key` が必須です。使用できるモデルとVisualクレジットの残高はSunoが判定します。[SunoのVisualクレジット仕様](https://help.suno.com/en/articles/14661185)
 
 ### 画像・動画のアップロード
@@ -192,7 +194,7 @@ curl -sS http://127.0.0.1:8787/api/visuals/wait \
 2. `POST /api/visuals/uploads/sessions` にバイト数とメディアタイプを送ります。1024バイトのPNGなら `{"bytes":1024,"content_type":"image/png"}` です。
 3. 応答に含まれる署名付きアップロードの指示に従い、ファイルをストレージに直接送ります。転送後、返されたセッションIDで `POST /api/visuals/uploads/UPLOAD_ID/complete` を呼び出します。
 
-MCP添付ファイルの場合は、セッション作成時に `{"file":{"download_url":"ATTACHMENT_URL","file_id":"ATTACHMENT_ID"}}` を送ります。Sunoが添付を取り込み、ブリッジはSunoの応答をHTTP 202で返します。
+MCP添付ファイルの場合は、セッション作成時に `{"file":{"download_url":"ATTACHMENT_URL","file_id":"ATTACHMENT_ID"}}` を送ります。複数ある場合は、同じ形式のオブジェクトを1〜10件並べた配列を `files` に指定します。Sunoが添付を取り込み、ブリッジはSunoの応答をHTTP 202で返します。
 
 ### VisualsのAPI
 

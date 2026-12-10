@@ -1,6 +1,6 @@
 {
   "endpoint": "https://api.suno.com/mcp",
-  "retrieved_at": "2026-12-04T00:00:57.830Z",
+  "retrieved_at": "2026-12-09T00:00:56.306Z",
   "tools": [
     {
       "name": "account-me",
@@ -737,7 +737,7 @@
     {
       "name": "audio-upload-create",
       "inputSchema": {
-        "type": "object",
+        "additionalProperties": false,
         "properties": {
           "file": {
             "properties": {
@@ -760,12 +760,38 @@
             ],
             "type": "object"
           },
+          "files": {
+            "items": {
+              "properties": {
+                "download_url": {
+                  "type": "string"
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "file_name": {
+                  "type": "string"
+                },
+                "mime_type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "download_url",
+                "file_id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
+          },
           "title": {
             "maxLength": 256,
             "type": "string"
           }
         },
-        "additionalProperties": false
+        "type": "object"
       }
     },
     {
@@ -1765,9 +1791,12 @@
         "properties": {
           "aspect": {
             "enum": [
+              "21:9",
+              "16:9",
+              "4:3",
               "1:1",
-              "9:16",
-              "16:9"
+              "3:4",
+              "9:16"
             ],
             "type": "string"
           },
@@ -1831,9 +1860,12 @@
         "properties": {
           "aspect": {
             "enum": [
+              "21:9",
+              "16:9",
+              "4:3",
               "1:1",
-              "9:16",
-              "16:9"
+              "3:4",
+              "9:16"
             ],
             "type": "string"
           },
@@ -1866,6 +1898,14 @@
           },
           "prompt": {
             "type": "string"
+          },
+          "reference_asset_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 9,
+            "type": "array",
+            "uniqueItems": true
           },
           "resolution": {
             "type": "string"
@@ -2056,6 +2096,32 @@
               "file_id"
             ],
             "type": "object"
+          },
+          "files": {
+            "items": {
+              "properties": {
+                "download_url": {
+                  "type": "string"
+                },
+                "file_id": {
+                  "type": "string"
+                },
+                "file_name": {
+                  "type": "string"
+                },
+                "mime_type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "download_url",
+                "file_id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
           }
         },
         "type": "object"
