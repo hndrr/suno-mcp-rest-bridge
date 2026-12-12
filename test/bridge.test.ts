@@ -572,13 +572,36 @@ describe("songs from MIDI scores", () => {
   });
 });
 
-describe("song captions and settings", () => {
+describe("song edits and settings", () => {
   it("edits or clears a caption alone or alongside title and lyrics", async () => {
     const { send, calls } = harness();
     for (const body of [{ caption: "a".repeat(500) }, { caption: "" }, { title: "New", lyrics: "Words", caption: "About this song" }]) {
       assert.equal((await send("PATCH", "/api/songs/%20song%20", body)).status, 200);
       assert.deepEqual(calls.at(-1), { name: "audio-edit", args: { ...body, id: "song" } });
     }
+  });
+
+  it("sets a cover image alone or alongside other song edits", async () => {
+    const { send, calls } = harness();
+    const cover_image_id = "ast_01234567-89ab-cdef-0123-456789abcdef";
+    for (const body of [
+      { cover_image_id },
+      { cover_image_id, title: "New", lyrics: "Words", caption: "" }
+    ]) {
+      assert.equal((await send("PATCH", "/api/songs/song", body)).status, 200);
+      assert.deepEqual(calls.at(-1), { name: "audio-edit", args: { ...body, id: "song" } });
+    }
+  });
+
+  it("rejects invalid cover image IDs before sending any edits to Suno", async () => {
+    const { send, calls } = harness();
+    const id = "01234567-89ab-4def-8123-456789abcdef";
+    for (const cover_image_id of [
+      null, 123, "", id, `ast_${id.toUpperCase()}`, `ast_${id.slice(1)}`, `ast_${id} `
+    ]) {
+      assert.equal((await send("PATCH", "/api/songs/song", { title: "New", cover_image_id })).status, 400);
+    }
+    assert.equal(calls.length, 0);
   });
 
   it("changes only the requested settings and preserves false", async () => {
