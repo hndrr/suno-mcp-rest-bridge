@@ -65,7 +65,7 @@ export API_KEY=YOUR_LOCAL_API_KEY
 | POST | `/api/songs/wait-all` | `audio-wait` | Wait for up to 20 `ids`, repeating until they settle |
 | GET | `/api/songs/events?ids=ID1,ID2` | `audio-wait` | Server-Sent Events stream of clip status changes |
 | GET | `/api/songs/:id` | `audio-retrieve` | Get clip status / song info |
-| PATCH | `/api/songs/:id` | `audio-edit` | Change a song's `title`, `lyrics` or `caption` |
+| PATCH | `/api/songs/:id` | `audio-edit` | Edit `title`, `lyrics`, `caption` or `cover_image_id` |
 | PATCH | `/api/songs/:id/settings` | `audio-settings` | Publish/unpublish or change `can_remix` |
 | POST | `/api/songs/:id/midi` | `audio-midi` | Start or poll MIDI transcription; may spend credits |
 | POST | `/api/songs/:id/stems` | `audio-stems-create` | Start a paid stem split; returns a group ID |
@@ -429,9 +429,15 @@ Suno currently describes costs of 10 credits for `two` and 50 for `twelve`, char
 
 For transcription, repeatedly call `POST /api/songs/CLIP_ID/midi` with an empty body or `{}`. It returns HTTP 200 with `status: processing` while working, `ok` with the MIDI `url` and `instruments` when ready, or `failed` if it could not finish. Suno requires a Studio-enabled Premier plan and currently describes a 10-credit charge for a new transcription, with free retrieval of an existing transcription and no transcription charge for its generative Get Stems clips. Confirm the cost before the first call; inspect `/api/tools` for current requirements. The bridge checks `MIN_CREDITS_REMAINING` on each call. There is no `idempotency_key` input for this tool; Suno caches transcription by clip ID. A still-generating source returns `not_ready` (HTTP 422); wait for completion before retrying.
 
-## Edit captions and song settings
+## Edit song details, cover art and settings
 
-`PATCH /api/songs/CLIP_ID` accepts `caption` (up to 500 characters), on its own or alongside `title` and `lyrics`. An empty caption clears the description on the song's suno.com page. At least one edit field is required.
+`PATCH /api/songs/CLIP_ID` accepts one or more of `title`, `lyrics`, `caption` and `cover_image_id`. A caption can be up to 500 characters. An empty caption clears the description on the song's suno.com page.
+
+To replace the current image or video cover, choose one of your own ready images from `GET /api/visuals/library`. Send its asset ID (`ast_` followed by a lowercase UUID) as `cover_image_id`. This requires both `library:write` and `visuals` scopes.
+
+```json
+{"cover_image_id":"ast_01234567-89ab-4def-8123-456789abcdef"}
+```
 
 `PATCH /api/songs/CLIP_ID/settings` takes `visibility` (`public` or `private`), `can_remix` (a JSON boolean), or both. Omitted settings stay unchanged; explicit `false` is preserved. `public` publishes the song for others to find, so send it only when the user asks. These settings require ownership and a suno.com token with `library:write`.
 

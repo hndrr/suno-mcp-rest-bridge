@@ -1,6 +1,6 @@
 {
   "endpoint": "https://api.suno.com/mcp",
-  "retrieved_at": "2026-12-09T00:00:56.306Z",
+  "retrieved_at": "2026-12-10T12:00:56.356Z",
   "tools": [
     {
       "name": "account-me",
@@ -315,6 +315,10 @@
         "properties": {
           "caption": {
             "maxLength": 500,
+            "type": "string"
+          },
+          "cover_image_id": {
+            "pattern": "^ast_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
             "type": "string"
           },
           "id": {
