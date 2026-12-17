@@ -154,9 +154,15 @@ MIDIのみでも生成でき、`description` は任意です。Simpleモード�
 
 MIDI変換は `POST /api/songs/CLIP_ID/midi` に `{}` または空の本文を送り、繰り返し確認します。HTTP 200で、`status` が `processing` なら処理中、`ok` ならMIDIの `url` と `instruments`、`failed` なら変換失敗です。Studio対応のPremierプランが必要で、現在の説明では初回は10クレジット、変換済み曲の再取得と生成型Get Stems由来のステムは無料です。初回の費用と最新条件は `/api/tools` で確認してください。ブリッジは毎回残高を検査します。このツールには冪等キーの入力がなく、Sunoが曲IDごとに結果を再利用します。未完成の曲では `not_ready`（422）を返すので、完成後に再実行してください。
 
-## caption・公開設定の編集
+## 曲情報・カバー画像・公開設定の編集
 
-`PATCH /api/songs/CLIP_ID` は `caption`（最大500文字）にも対応します。単独でも `title`・`lyrics` と組み合わせても指定でき、空文字列で曲ページの説明を消せます。編集項目は最低1つ必要です。
+`PATCH /api/songs/CLIP_ID` には `title`・`lyrics`・`caption`・`cover_image_id` のうち1つ以上を指定します。`caption` は最大500文字で、空文字列を送ると曲ページの説明を消せます。
+
+カバー画像を変更するには、`GET /api/visuals/library` から処理が完了した自分の画像を選び、そのID（`ast_` に小文字のUUIDを続けたもの）を `cover_image_id` に指定します。現在のカバーが動画の場合も、指定した画像に置き換わります。`library:write` と `visuals` の両方の権限が必要です。
+
+```json
+{"cover_image_id":"ast_01234567-89ab-4def-8123-456789abcdef"}
+```
 
 `PATCH /api/songs/CLIP_ID/settings` は `visibility`（`public`・`private`）、`can_remix`（JSONの真偽値）、または両方を受け付けます。省略した項目はそのままで、`false` も保持します。`public` は曲を公開するので、ユーザーが希望した場合に指定してください。自分の曲と `library:write` 権限が必要です。
 
@@ -237,7 +243,7 @@ MCP添付ファイルの場合は、セッション作成時に `{"file":{"downl
 | `POST /api/songs/wait-all` | 最大20件の `ids` を、確定するまで繰り返し待機 |
 | `GET /api/songs/events?ids=ID1,ID2` | 曲の状態変化をServer-Sent Eventsで通知 |
 | `GET /api/songs/:id` | 曲情報・生成状態 |
-| `PATCH /api/songs/:id` | 曲の `title`・`lyrics`・`caption` を変更 |
+| `PATCH /api/songs/:id` | 曲の `title`・`lyrics`・`caption`・`cover_image_id` を変更 |
 | `PATCH /api/songs/:id/settings` | 公開状態・リミックス許可を変更 |
 | `POST /api/songs/:id/midi` | MIDI変換を開始・確認。初回はクレジット消費の場合あり |
 | `POST /api/songs/:id/stems` | `two`・`twelve` でステム分離を開始 |

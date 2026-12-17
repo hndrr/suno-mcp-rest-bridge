@@ -299,9 +299,10 @@ export const downloadSchema = z.object({
 export const editSongSchema = z.object({
   title: z.string().optional(),
   lyrics: z.string().optional(),
-  caption: z.string().max(500).optional()
-}).strict().refine((edit) => edit.title !== undefined || edit.lyrics !== undefined || edit.caption !== undefined, {
-  message: "Provide title, lyrics or caption",
+  caption: z.string().max(500).optional(),
+  cover_image_id: z.string().regex(/^ast_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/).optional()
+}).strict().refine((edit) => Object.values(edit).some((value) => value !== undefined), {
+  message: "Provide title, lyrics, caption or cover_image_id",
   path: ["title"]
 });
 
