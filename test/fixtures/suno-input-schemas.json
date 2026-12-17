@@ -1,6 +1,6 @@
 {
   "endpoint": "https://api.suno.com/mcp",
-  "retrieved_at": "2026-12-10T12:00:56.356Z",
+  "retrieved_at": "2026-12-17T12:00:55.468Z",
   "tools": [
     {
       "name": "account-me",
@@ -85,6 +85,14 @@
           "id"
         ],
         "additionalProperties": false
+      }
+    },
+    {
+      "name": "audio-costs",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
       }
     },
     {
@@ -1421,6 +1429,13 @@
             "minItems": 1,
             "type": "array"
           },
+          "speed": {
+            "enum": [
+              "turbo",
+              "standard"
+            ],
+            "type": "string"
+          },
           "step": {
             "enum": [
               "keyframes",
@@ -1926,6 +1941,13 @@
           "song_start_s": {
             "minimum": 0,
             "type": "number"
+          },
+          "speed": {
+            "enum": [
+              "turbo",
+              "standard"
+            ],
+            "type": "string"
           }
         },
         "required": [
