@@ -17,7 +17,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.6",
     "@modelcontextprotocol/client": "^2.4.0",
-    "hono": "^4.13.18",
+    "hono": "^4.13.28",
     "mcp-remote": "^0.14.2",
     "zod": "^4.0.0"
   },
