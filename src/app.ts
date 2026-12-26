@@ -270,6 +270,7 @@ export function createApp({
       tools: "/api/tools",
       account: "/api/account",
       usage: "/api/usage",
+      audioCosts: "/api/audio/costs",
       models: "/api/models",
       customModels: "/api/custom-models",
       library: "/api/library",
@@ -322,6 +323,9 @@ export function createApp({
   app.get("/api/account", async (c) => c.json(await callTool("account-me", {})));
   app.get("/api/account/upgrade", async (c) => c.json(await callTool("account-upgrade", {})));
   app.get("/api/usage", async (c) => c.json(await callTool("account-usage", {})));
+  app.get("/api/audio/costs", async (c) =>
+    c.json(await callTool("audio-costs", parse(emptyBodySchema, queryObject(c))))
+  );
   app.get("/api/models", async (c) => {
     const usage = fields(await callTool("account-usage", {}));
     return c.json({ allowed_models: Array.isArray(usage.allowed_models) ? usage.allowed_models : [] });

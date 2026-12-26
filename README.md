@@ -55,6 +55,7 @@ export API_KEY=YOUR_LOCAL_API_KEY
 | GET | `/api/account` | `account-me` | Signed-in user's public profile |
 | GET | `/api/account/upgrade` | `account-upgrade` | Link to upgrade the plan or buy credits |
 | GET | `/api/usage` | `account-usage` | Plan/credits |
+| GET | `/api/audio/costs` | `audio-costs` | Credit costs for audio operations. Takes no query parameters. |
 | GET | `/api/models` | `account-usage` | Model labels this account may send as `model` |
 | GET | `/api/custom-models` | `custom-models-list` | List custom models for use as `custom_model_id` |
 | POST | `/api/songs` | `audio-create` | Generate audio; clip count follows Suno's defaults |
@@ -462,6 +463,8 @@ curl -sS "$BASE/api/visuals/wait" \
 ```
 
 Video creation and assembly accept `aspect` values `21:9`, `16:9`, `4:3`, `1:1`, `3:4` and `9:16`; image creation and sequences accept only `1:1`, `9:16` and `16:9`. Video creation also accepts `reference_asset_ids`, up to nine distinct asset ID strings.
+
+Only `POST /api/visuals/videos` and `POST /api/visuals/sequences/:id/generate` accept the optional top-level `speed` field. Set it to `"turbo"` or `"standard"`, or omit it to let Suno choose.
 
 Suno requires `idempotency_key` on image/video/sequence generation (including `dry_run: true` quotes), video assembly, and sequence creation/updates. Suno validates the selected Visual model and handles the separate [Visual credit balance](https://help.suno.com/en/articles/14661185).
 
