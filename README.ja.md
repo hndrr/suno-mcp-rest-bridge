@@ -192,6 +192,8 @@ curl -sS http://127.0.0.1:8787/api/visuals/wait \
 
 動画の生成と合成では、`aspect` に `21:9`・`16:9`・`4:3`・`1:1`・`3:4`・`9:16` を指定できます。画像とシーケンスで使えるのは `1:1`・`9:16`・`16:9` だけです。動画の生成では、参照する素材IDを `reference_asset_ids` に重複なく最大9件まで指定できます。
 
+`POST /api/visuals/videos` と `POST /api/visuals/sequences/:id/generate` では、リクエストボディの最上位に `speed` を指定できます。値は `"turbo"` または `"standard"` です。省略するとSunoの既定動作に従います。画像生成や動画の合成には指定できません。
+
 画像・動画・シーケンス素材の生成（`dry_run: true` の見積もりを含む）、動画の合成、シーケンスの作成・更新には `idempotency_key` が必須です。使用できるモデルとVisualクレジットの残高はSunoが判定します。[SunoのVisualクレジット仕様](https://help.suno.com/en/articles/14661185)
 
 ### 画像・動画のアップロード
@@ -232,6 +234,7 @@ MCP添付ファイルの場合は、セッション作成時に `{"file":{"downl
 | `GET /api/account` | ログイン中のユーザーの公開プロフィール |
 | `GET /api/account/upgrade` | プラン変更・クレジット購入のリンク |
 | `GET /api/usage` | クレジット・プラン情報 |
+| `GET /api/audio/costs` | 音声関連の操作に必要なクレジット数を取得（`audio-costs`）。クエリパラメーターは指定できません |
 | `GET /api/models` | このアカウントで `model` に指定できるラベル |
 | `GET /api/custom-models` | `custom_model_id` に指定できるカスタムモデルの一覧 |
 | `GET /api/library?query=...` | 既存楽曲の検索・参照 |

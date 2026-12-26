@@ -386,6 +386,7 @@ export const updateWorkspaceClipsSchema = z.object({
 const visualAspect = z.enum(["1:1", "9:16", "16:9"]);
 // Video tools accept wider and narrower frames than image and sequence tools.
 const videoAspect = z.enum(["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]);
+const visualSpeed = z.enum(["turbo", "standard"]);
 const visualView = z.enum(["full", "summary"]);
 const queryBoolean = z.enum(["true", "false"]).transform((value) => value === "true");
 
@@ -441,7 +442,8 @@ export const createVideoSchema = z.object({
   }).optional(),
   resolution: z.string().optional(),
   song_id: z.string().optional(),
-  song_start_s: z.number().min(0).optional()
+  song_start_s: z.number().min(0).optional(),
+  speed: visualSpeed.optional()
 }).strict();
 
 export const assembleVideoSchema = z.object({
@@ -538,6 +540,7 @@ export const generateSequenceSchema = z.object({
     prompt: z.string(),
     shot_id: z.string()
   })).min(1).max(8),
+  speed: visualSpeed.optional(),
   step: z.enum(["keyframes", "clips"])
 }).strict();
 

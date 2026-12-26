@@ -96,6 +96,7 @@ describe("authentication and generated samples", () => {
       operations: { wait: { method: string; path: string } };
     };
     assert.equal(body.service, "suno-mcp-rest-bridge");
+    assert.equal(body.endpoints.audioCosts, "/api/audio/costs");
     assert.deepEqual(body.operations.wait, { method: "POST", path: "/api/songs/wait" });
     assert.equal((await app.request(url(body.health))).status, 200);
     for (const path of Object.values(body.endpoints)) {
@@ -1053,6 +1054,7 @@ describe("account, library and voice tools", () => {
     const cases: Array<[string, string, unknown, string, Record<string, unknown>, number]> = [
       ["GET", "/api/account", undefined, "account-me", {}, 200],
       ["GET", "/api/account/upgrade", undefined, "account-upgrade", {}, 200],
+      ["GET", "/api/audio/costs", undefined, "audio-costs", {}, 200],
       ["GET", "/api/songs/a/analysis", undefined, "audio-analysis", { id: "a" }, 200],
       ["GET", "/api/songs/a/lyrics-alignment", undefined, "audio-lyrics-alignment", { id: "a" }, 200],
       ["POST", "/api/songs/a/download", undefined, "audio-download", { id: "a" }, 200],
@@ -1095,6 +1097,7 @@ describe("account, library and voice tools", () => {
   it("rejects invalid requests before calling Suno", async () => {
     const { send, calls } = harness();
     const invalid: Array<[string, string, unknown]> = [
+      ["GET", "/api/audio/costs?model=v6", undefined],
       ["POST", "/api/speech", { idempotency_key: "sp-1" }],
       ["POST", "/api/speech", { script: "a", prompt: "b", idempotency_key: "sp-2" }],
       ["POST", "/api/speech", { prompt: "a", style: "calm", idempotency_key: "sp-3" }],
@@ -1353,6 +1356,20 @@ describe("custom models and Visuals routes", () => {
     ]);
   });
 
+  for (const speed of ["turbo", "standard"]) {
+    it(`forwards ${speed} speed for video and sequence generation`, async () => {
+      const { post, calls } = harness();
+      const video = { prompt: "Moons", speed, idempotency_key: `vid-${speed}` };
+      const sequence = { ...generateShots, speed, idempotency_key: `seq-${speed}` };
+      assert.equal((await post("/api/visuals/videos", video)).status, 202);
+      assert.equal((await post("/api/visuals/sequences/seq-1/generate", sequence)).status, 202);
+      assert.deepEqual(calls, [
+        { name: "video-create", args: video },
+        { name: "sequence-generate", args: { ...sequence, id: "seq-1" } }
+      ]);
+    });
+  }
+
   it("rejects invalid queries, request bodies and nested limits before calling Suno", async () => {
     const { send, calls } = harness();
     const invalid: Array<[string, string, unknown?]> = [
@@ -1364,6 +1381,9 @@ describe("custom models and Visuals routes", () => {
       ["POST", "/api/visuals/wait", { ids: ["gen-1"] }],
       ["POST", "/api/visuals/wait", { ids: "gen-1", until: "complete" }],
       ["POST", "/api/visuals/images", { aspect: "1:1", idempotency_key: "img-bad" }],
+      ["POST", "/api/visuals/images", { prompt: "Moons", speed: "turbo", idempotency_key: "img-speed" }],
+      ["POST", "/api/visuals/videos", { prompt: "Moons", speed: "fast", idempotency_key: "vid-speed" }],
+      ["POST", "/api/visuals/sequences/s/generate", { ...generateShots, speed: "fast", idempotency_key: "seq-speed" }],
       ["POST", "/api/visuals/videos", { prompt: "Moons", duration_s: 4.5, idempotency_key: "vid-bad" }],
       ["POST", "/api/visuals/videos", { prompt: "Moons", continues_asset_id: 123, idempotency_key: "vid-bad-2" }],
       ["POST", "/api/visuals/videos", { prompt: "Moons", aspect: "2:1", idempotency_key: "vid-bad-3" }],
